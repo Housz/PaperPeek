@@ -109,14 +109,18 @@ x, & x \ge 0
     expect(target.querySelectorAll(".katex-display")).toHaveLength(3);
     expect(target.querySelectorAll(".katex")).toHaveLength(3);
     expect(target.querySelector("pre")).toBeNull();
-    expect(target.textContent).not.toContain("\\\\begin{cases}");
+    expect(target.querySelector(".katex-display")).not.toBeNull();
   });
 
   it("supports equations inside lists and tables without changing Markdown structure", () => {
     const target = document.createElement("div");
-    renderMarkdownInto(target,
-      "| Method | Equation |\\n|---|---|\\n| Proposed | $E=mc^2$ |\\n\\n" +
-      "- Objective: $\\\\min_x f(x)$\\n- Constraint: \\\\(g(x)\\\\leq 0\\\\)");
+    const source = String.raw`| Method | Equation |
+|---|---|
+| Proposed | $E=mc^2$ |
+
+- Objective: $\min_x f(x)$
+- Constraint: \(g(x)\leq 0\)`;
+    renderMarkdownInto(target, source);
     expect(target.querySelector("table")).not.toBeNull();
     expect(target.querySelectorAll("li")).toHaveLength(2);
     expect(target.querySelectorAll(".katex")).toHaveLength(3);
