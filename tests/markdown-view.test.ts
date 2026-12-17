@@ -92,10 +92,14 @@ x, & x \ge 0
 ~~~
 ~~~math
 \begin{bmatrix} a & b \\ c & d \end{bmatrix}
-~~~`;
+~~~
+
+\begin{equation}
+E=mc^2
+\end{equation}`;
     renderMarkdownInto(target, source);
-    expect(target.querySelectorAll(".katex-display")).toHaveLength(3);
-    expect(target.querySelectorAll(".katex")).toHaveLength(3);
+    expect(target.querySelectorAll(".katex-display")).toHaveLength(4);
+    expect(target.querySelectorAll(".katex")).toHaveLength(4);
     expect(target.querySelector("pre")).toBeNull();
     expect(target.querySelector(".katex-display")).not.toBeNull();
   });
