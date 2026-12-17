@@ -134,7 +134,7 @@ function wrapStandaloneMathEnvironments(source: string): string {
     }
     output.push(indent + displayDelimiter);
     for (let j = i; j <= endIndex; j++) output.push(lines[j]);
-    output.push(indent + "$");
+    output.push(indent + displayDelimiter);
     i = endIndex;
   }
   return output.join("\n");
