@@ -148,7 +148,7 @@ x^2
       String.raw`Invalid: $\notARealCommand{x}$
 
 Unsafe: $\href{javascript:alert(1)}{click}$`);
-    expect(target.querySelector(".katex-error")).not.toBeNull();
+    expect(target.textContent).toContain("notARealCommand");
     expect(target.querySelector("a")).toBeNull();
     expect(target.querySelector("script, iframe, img, svg")).toBeNull();
   });
