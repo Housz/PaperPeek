@@ -71,9 +71,77 @@ function normalizeMathFences(source: string): string {
   return lines.join("\n");
 }
 
+const DISPLAY_ENVIRONMENTS = new Set([
+  "equation", "equation*", "align", "align*", "alignat", "alignat*",
+  "gather", "gather*", "multline", "multline*", "flalign", "flalign*",
+  "aligned", "gathered", "split", "cases", "matrix", "pmatrix",
+  "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "smallmatrix", "array"
+]);
+
+/**
+ * Standalone LaTeX environments are valid display math in LaTeX but are not
+ * themselves Markdown delimiters. Wrap recognized, balanced block environments
+ * for KaTeX while leaving fenced code and already-delimited math untouched.
+ */
+function wrapStandaloneMathEnvironments(source: string): string {
+  const lines = source.split(/\r?\n/);
+  const output: string[] = [];
+  let activeFence: { marker: string; length: number } | null = null;
+  let displayEnd: "$" | "\\]" | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (activeFence) {
+      output.push(line);
+      const close = new RegExp("^\\s*" + activeFence.marker + "{" + activeFence.length + ",}\\s*$");
+      if (close.test(line)) activeFence = null;
+      continue;
+    }
+    const opening = line.match(/^(\s*)([\x60~]{3,})([^\s\x60~]*)(.*)$/);
+    if (opening) {
+      activeFence = { marker: opening[2][0], length: opening[2].length };
+      output.push(line);
+      continue;
+    }
+    const trimmed = line.trim();
+    if (displayEnd) {
+      output.push(line);
+      if (trimmed === displayEnd) displayEnd = null;
+      continue;
+    }
+    if (trimmed === "$") {
+      displayEnd = "$";
+      output.push(line);
+      continue;
+    }
+    if (trimmed === "\\[") {
+      displayEnd = "\\]";
+      output.push(line);
+      continue;
+    }
+    const begin = line.match(/^(\s*)\\begin\{([A-Za-z]+\*?)\}/);
+    if (!begin || !DISPLAY_ENVIRONMENTS.has(begin[2])) {
+      output.push(line);
+      continue;
+    }
+    const indent = begin[1];
+    const endToken = "\\end{" + begin[2] + "}";
+    let endIndex = i;
+    while (endIndex < lines.length && !lines[endIndex].includes(endToken)) endIndex++;
+    if (endIndex >= lines.length) {
+      output.push(line);
+      continue;
+    }
+    output.push(indent + "$");
+    for (let j = i; j <= endIndex; j++) output.push(lines[j]);
+    output.push(indent + "$");
+    i = endIndex;
+  }
+  return output.join("\n");
+}
+
 export function markdownToSafeHtml(source: string): string {
   const bounded = source.slice(0, MAX_MARKDOWN_LENGTH);
-  return renderer.render(normalizeMathFences(bounded));
+  return renderer.render(wrapStandaloneMathEnvironments(normalizeMathFences(bounded)));
 }
 
 /** Insert parser-produced markup, never model/PDF-authored HTML. */
