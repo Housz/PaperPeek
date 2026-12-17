@@ -87,7 +87,8 @@ function wrapStandaloneMathEnvironments(source: string): string {
   const lines = source.split(/\r?\n/);
   const output: string[] = [];
   let activeFence: { marker: string; length: number } | null = null;
-  let displayEnd: "$" | "\\]" | null = null;
+  const displayDelimiter = String.fromCharCode(36).repeat(2);
+  let displayEnd: string | null = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (activeFence) {
@@ -108,8 +109,8 @@ function wrapStandaloneMathEnvironments(source: string): string {
       if (trimmed === displayEnd) displayEnd = null;
       continue;
     }
-    if (trimmed === "$") {
-      displayEnd = "$";
+    if (trimmed === displayDelimiter) {
+      displayEnd = displayDelimiter;
       output.push(line);
       continue;
     }
@@ -131,7 +132,7 @@ function wrapStandaloneMathEnvironments(source: string): string {
       output.push(line);
       continue;
     }
-    output.push(indent + "$");
+    output.push(indent + displayDelimiter);
     for (let j = i; j <= endIndex; j++) output.push(lines[j]);
     output.push(indent + "$");
     i = endIndex;
