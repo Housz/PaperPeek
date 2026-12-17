@@ -39,8 +39,8 @@ export const PROMPT_PRESETS: readonly PromptPreset[] = [
 
 const DOLLAR = String.fromCharCode(36);
 export const MATH_FORMAT_GUIDANCE = [
-  "数学表达请使用可渲染的 LaTeX：行内公式用 " + DOLLAR + "... " + DOLLAR +
-    " 或 \\(...\\)，独立公式用 " + DOLLAR + DOLLAR + "... " + DOLLAR + DOLLAR +
+  "数学表达请使用可渲染的 LaTeX：行内公式用 " + DOLLAR + "..." + DOLLAR +
+    " 或 \\(...\\)，独立公式用 " + DOLLAR + DOLLAR + "..." + DOLLAR + DOLLAR +
     " 或 \\[...\\]；多行推导优先将 aligned/cases 等环境放在独立公式定界符中。",
   "不要把需要排版的公式放进普通代码块；如需公式围栏，使用 math 语言的代码围栏。保留变量、上下标、运算符、单位和原始关系，不重建缺失公式。"
 ].join(" ");
