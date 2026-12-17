@@ -13,7 +13,7 @@ function bulletItem(value: string): string {
   ).join("\n");
 }
 function bullets(items: string[]): string {
-  return items.length ? items.map(bulletItem).join("\\n") : "- 论文未提供足够信息。";
+  return items.length ? items.map(bulletItem).join("\n") : "- 论文未提供足够信息。";
 }
 export function toMarkdown(paper: Paper, digest: Digest): string {
   const findings = digest.findings.map(f =>
