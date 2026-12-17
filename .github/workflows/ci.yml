@@ -36,6 +36,8 @@ jobs:
           test -s dist/manifest.json
           test -s dist/sidepanel.html
           test -s dist/assets/background.js
+          grep -R -q 'katex' dist/assets --include='*.css'
+          find dist -type f -name '*.woff2' -print -quit | grep -q .
           for size in 16 32 48 128; do
             test -s "dist/icons/icon${size}.png"
           done
