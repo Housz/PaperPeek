@@ -634,7 +634,8 @@ $$
     const preview = byId("cardPreview");
     expect(preview.querySelectorAll(".katex").length).toBeGreaterThanOrEqual(4);
     expect(byId<HTMLTextAreaElement>("cardText").value).toContain("$E=mc^2$");
-    expect(byId<HTMLTextAreaElement>("cardText").value).toContain("$");
+    expect(byId<HTMLTextAreaElement>("cardText").value).toContain(String.fromCharCode(36).repeat(2));
+    expect(byId<HTMLTextAreaElement>("cardText").value).toContain(String.fromCharCode(92) + "min_x f(x)");
   });
 
 });
