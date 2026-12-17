@@ -1,7 +1,6 @@
-# Reading Loop development and verification
+# Reading Loop — v0.1.6 inclusion and verification
 
-Issue #14 adds opt-in source ↔ AI workflows while preserving the native PDF path.
-This is a development-branch feature, not a published release.
+The Issue #14 source ↔ AI Reading Loop is included in the v0.1.6 experimental release. The native Chrome PDF path remains the default; PaperPeek Reader is opt-in. Release inclusion does not imply that the numerical navigation targets, real desktop Chrome behavior, publisher compatibility or human usability checks have passed.
 
 ## Intended acceptance matrix
 
