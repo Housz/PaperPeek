@@ -1,6 +1,6 @@
 import type { ChatMessage, Paper } from "../types";
 
-export const PROMPT_LIBRARY_VERSION = "1.0.0";
+export const PROMPT_LIBRARY_VERSION = "1.1.0";
 
 export interface PromptPreset {
   id: "intuition" | "method" | "evidence" | "formula" | "terms" | "limitations";
