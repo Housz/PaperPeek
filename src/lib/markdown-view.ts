@@ -15,7 +15,7 @@ const renderer = new MarkdownIt({
   breaks: true,
   typographer: false
 }).use(katex, {
-  // Support the common LLM/LaTeX forms: $...$, $...$, \\(...\\), \\[...\\].
+  // Support the common LLM/LaTeX forms: $...$, $$...$$, \(...\), \[...\].
   // Dollar parsing follows word-boundary rules, so ordinary currency prose is
   // not accidentally swallowed as a formula.
   delimiters: "all",
@@ -50,17 +50,17 @@ export const MAX_MARKDOWN_LENGTH = 120_000;
  * Users who need literal LaTeX source can use a ```text fence instead.
  */
 function normalizeMathFences(source: string): string {
-  const lines = source.split(/\\r?\\n/);
+  const lines = source.split(/\r?\n/);
   let activeFence: { marker: "`" | "~"; length: number } | null = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (activeFence) {
-      const close = new RegExp("^\\\\s*" + (activeFence.marker === "`" ? "`" : "~") +
-        "{" + activeFence.length + ",}\\\\s*$");
+      const close = new RegExp("^\\s*" + (activeFence.marker === "\`" ? "\`" : "~") +
+        "{" + activeFence.length + ",}\\s*$");
       if (close.test(line)) activeFence = null;
       continue;
     }
-    const opening = line.match(/^(\\s*)(`{3,}|~{3,})([^\\s`~]*)(.*)$/);
+    const opening = line.match(/^(\s*)(\`{3,}|~{3,})([^\s\`~]*)(.*)$/);
     if (!opening) continue;
     const [, indent, fence, language, rest] = opening;
     activeFence = { marker: fence[0] as "`" | "~", length: fence.length };
@@ -68,7 +68,7 @@ function normalizeMathFences(source: string): string {
       lines[i] = indent + fence + "math" + rest;
     }
   }
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 export function markdownToSafeHtml(source: string): string {
