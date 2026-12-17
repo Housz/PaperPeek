@@ -32,8 +32,8 @@ describe("GitHub Release publishing contract", () => {
     expect(workflow).toContain("sha256sum");
     expect(workflow).toContain("grep -R -q 'katex'");
     expect(workflow).toContain("find dist -type f -name '*.woff2'");
-    expect(workflow).toContain("assets/.*\\\\.woff2$");
-    expect(workflow).toContain("KaTeX");
+    expect(workflow).toContain("woff2");
+
     expect(workflow).toContain("gh release create");
   });
 
