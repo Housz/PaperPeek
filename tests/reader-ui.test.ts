@@ -210,4 +210,24 @@ describe('Reader UI (PDF canvas and Chrome mocked; not browser acceptance)',()=>
     expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({type:'reader-position',position:expect.objectContaining({scrollLeft:177})}));
   });
 
+
+  it('renders LaTeX in Reader local Ask and Translate results',async()=>{
+    mocks.generate.mockResolvedValue(String.raw`该方法使用 $E=mc^2$ 和 \(x_i\)。
+
+$$
+\frac{a}{b}
+$$`);
+    await import('../src/reader');await settle();
+    selectFirst();byId('askSelection').click();await settle();
+    byId<HTMLTextAreaElement>('localQuestion').value='Explain this equation';
+    byId<HTMLFormElement>('localForm').dispatchEvent(new Event('submit',{cancelable:true}));
+    await vi.waitFor(()=>expect(byId('localMessages').querySelector('.local-message .katex-display')).not.toBeNull());
+    expect(byId('localMessages').querySelectorAll('.local-message .katex').length).toBeGreaterThanOrEqual(2);
+
+    byId('localClose').click();
+    selectFirst();byId('translateSelection').click();await settle();
+    await vi.waitFor(()=>expect(byId('localMessages').querySelector('.local-message .katex-display')).not.toBeNull());
+    expect(byId('localMessages').querySelectorAll('.local-message .katex').length).toBeGreaterThanOrEqual(2);
+  });
+
 });
