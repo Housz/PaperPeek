@@ -72,6 +72,8 @@ describe("GitHub Release publishing contract", () => {
     expect(workflow).toContain("SHA256SUMS.txt");
     expect(workflow).toContain("gh release download");
     expect(workflow).toContain("sha256sum -c SHA256SUMS.txt");
+    expect(workflow).toContain("if: steps.gate.outputs.publish == 'true' || steps.gate.outputs.publish == 'false'");
+    expect(workflow).toContain("if: steps.verify.outcome == 'success' && steps.gate.outputs.publish == 'true'");
     expect(workflow).toContain("paperpeek/release-assets");
     expect(workflow).toContain("docs/releases/");
     expect(file("package.json")).toContain('"@mdit/plugin-katex": "1.2.1"');
