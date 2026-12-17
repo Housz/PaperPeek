@@ -2,6 +2,24 @@
 
 All notable changes are recorded here. Versions follow semantic versioning for MVP milestones.
 
+## [0.1.6] - 2026-12-17
+
+### Fixed
+- **[#16](https://github.com/Housz/PaperPeek/issues/16):** Render common LaTeX formulas in all AI-generated Markdown surfaces rather than exposing raw formula delimiters/source.
+- Share one KaTeX-enabled Markdown renderer across Side Panel chat, Reader local Ask/Translate, structured Overview fields and Paper Card preview.
+- Preserve PDF page navigation hints outside rendered math; ignore MathML/KaTeX nodes so citation-like text inside formulas cannot become false page links.
+- Keep Markdown source, copy and `.md` download unchanged; formula typesetting is presentation-only.
+
+### Added
+- Bundle KaTeX 0.19.1 and `@mdit/plugin-katex` 1.2.1 locally; support inline/display dollar and bracket delimiters, aligned/cases/matrix environments and math/LaTeX/TeX fences.
+- Use local KaTeX CSS/fonts with responsive horizontal scrolling for wide display equations in narrow Side Panel and Reader local discussions.
+- Standardize formula output guidance in overview, Q&A and contextual translation prompts; prompt library version 1.1.0.
+- Bound macro expansion and formula size; disable trusted TeX HTML/URL commands and keep malformed formula fallback visible.
+
+### Quality
+- Add regression coverage for inline/display syntax, environments, fences, tables/lists, currency text, code blocks, unsafe TeX, citation hints, Side Panel overview/chat/Card and Reader local Ask/Translate.
+- CI and Release packaging verify the local KaTeX stylesheet and WOFF2 font assets are present.
+
 ## [0.1.5] - 2026-11-07
 
 ### Fixed
