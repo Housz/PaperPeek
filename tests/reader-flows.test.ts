@@ -580,4 +580,57 @@ describe("reader journeys (actual Side Panel DOM with mocked Chrome/API)", () =>
     expect(byId('selectionDraft').querySelectorAll('.citation-card')).toHaveLength(1);
   });
 
+
+  it("renders LaTeX across overview, chat and Paper Card without changing Markdown export", async () => {
+    const formulaDigest = JSON.stringify({
+      tldr: String.raw\`能量关系为 $E=mc^2$。\`,
+      problem: String.raw\`约束满足 \(g(x)\leq 0\)。\`,
+      approach: [String.raw\`目标函数：$$\min_x f(x)$$\`],
+      findings: [{
+        text: String.raw\`残差为 \(r_i\)，符合实验观察。\`,
+        page: 2, quote: "Results improved accuracy on three datasets."
+      }],
+      limitations: [String.raw\`误差界为 \(\epsilon\)。\`],
+      keywords: ["numerical method"]
+    });
+    mock.generate.mockImplementation(async ({ prompt }: { prompt: string }) =>
+      prompt.includes('"tldr"')
+        ? formulaDigest
+        : String.raw\`## 方法解释
+
+模型使用 $x_i$ 和 \(\alpha\)；目标为：
+
+$$
+\min_x \sum_{i=1}^{n} (Ax-b)_i^2
+$$
+
+- 保留原始变量
+- 不改变公式含义\`);
+    await mountSidePanel();
+    await vi.waitFor(() => expect(byId("paperTitle").textContent).toContain("2601.00001"));
+    click("analyzeBtn");
+    await analyzed();
+
+    expect(byId("overviewContent").querySelectorAll(".katex").length).toBeGreaterThanOrEqual(4);
+    expect(byId("overviewContent").querySelector(".katex-display")).not.toBeNull();
+    expect(byId("overviewContent").querySelector("annotation[encoding='application/x-tex']")?.textContent)
+      .toContain("E=mc^2");
+
+    click("tab-ask");
+    byId<HTMLTextAreaElement>("askInput").value = "解释目标函数";
+    byId<HTMLFormElement>("askForm").dispatchEvent(
+      new Event("submit", { bubbles: true, cancelable: true })
+    );
+    await vi.waitFor(() =>
+      expect(document.querySelector(".message.assistant .katex-display")).not.toBeNull());
+    expect(document.querySelector(".message.assistant h2")?.textContent).toBe("方法解释");
+    expect(document.querySelectorAll(".message.assistant .katex").length).toBeGreaterThanOrEqual(3);
+
+    click("tab-card");
+    const preview = byId("cardPreview");
+    expect(preview.querySelectorAll(".katex").length).toBeGreaterThanOrEqual(4);
+    expect(byId<HTMLTextAreaElement>("cardText").value).toContain("$E=mc^2$");
+    expect(byId<HTMLTextAreaElement>("cardText").value).toContain("$$\\min_x f(x)$$");
+  });
+
 });
