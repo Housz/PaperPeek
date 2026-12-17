@@ -385,10 +385,17 @@ function resetPaper(): void {
 function makeCard(title: string, text: string | string[], lead = false): HTMLElement {
   const section = create("section", lead ? "digest-section lead" : "digest-section");
   section.append(create("h3", "", title));
-  if (typeof text === "string") section.append(create("p", "", text || "论文未提供足够信息。"));
-  else {
+  if (typeof text === "string") {
+    const content = create("div", "markdown-prose");
+    renderMarkdownInto(content, text || "论文未提供足够信息。");
+    section.append(content);
+  } else {
     const list = create("ul");
-    for (const item of text) list.append(create("li", "", item));
+    for (const item of text) {
+      const entry = create("li", "markdown-prose");
+      renderMarkdownInto(entry, item);
+      list.append(entry);
+    }
     section.append(list);
   }
   return section;
@@ -408,7 +415,9 @@ function renderOverview(): void {
   const list = create("ul");
   for (const finding of digest.findings) {
     const item = create("li");
-    item.append(create("span", "", finding.text));
+    const findingText = create("div", "markdown-prose");
+    renderMarkdownInto(findingText, finding.text);
+    item.append(findingText);
     if (finding.verified && finding.page) {
       const page = finding.page;
       const badge = create("button", "page-link", "PDF p." + page + " ↗");
@@ -444,8 +453,10 @@ function renderChat(): void {
       if (paper)
         attachPdfPageHints(body, paper.totalPages, page => void navigateToPage(page));
     } else {
-      // User input remains literal text; never interpret user-authored HTML.
-      body.textContent = message.text;
+      // Use the same safe Markdown/math renderer for user-authored equations;
+      // raw HTML remains escaped and unsafe links remain rejected.
+      body.classList.add("markdown-prose");
+      renderMarkdownInto(body, message.text);
     }
     bubble.append(body);
     for (const citation of message.citations || []) {
