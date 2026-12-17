@@ -4,6 +4,10 @@ All notable changes are recorded here. Versions follow semantic versioning for M
 
 ## [0.1.6] - 2026-12-17
 
+### Added
+- Complete the latest Issue #14 / #15 Reading Loop development work in the v0.1.6 release baseline: optional PDF.js Reader, reliable evidence/page navigation, return-to-reading-position, text selection, local Ask/Translate discussions and Cite-to-main-draft.
+- Preserve the original Chrome PDF workflow; the enhanced Reader is opt-in and does not globally take over PDF MIME handling.
+
 ### Fixed
 - **[#16](https://github.com/Housz/PaperPeek/issues/16):** Render common LaTeX formulas in all AI-generated Markdown surfaces rather than exposing raw formula delimiters/source.
 - Share one KaTeX-enabled Markdown renderer across Side Panel chat, Reader local Ask/Translate, structured Overview fields and Paper Card preview.
