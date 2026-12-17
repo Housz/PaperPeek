@@ -39,3 +39,7 @@ Concurrent editing: saved discussions use per-document Web Locks and optimistic 
 The Side Panel's Reader-entry button and open-mode menu are hidden when the actual active page is already PaperPeek Reader (also in Settings or without a usable paper). Returning to the native/source page restores the entry, including same-tab Back/Forward.
 
 PDF-area Ctrl+wheel is intended as document zoom, distinct from browser page zoom. Chrome's automatic browser zoom is normally origin-scoped ([official zoom-scope reference](https://developer.chrome.com/docs/extensions/reference/api/tabs#type-ZoomSettingsScope)); Reader and Side Panel use the same extension origin. The Reader handles cancellable Ctrl+wheel events only in the PDF region to update PDF rendering scale and preserve the pointer anchor, including trackpad pinch events emitted as Ctrl+wheel. Ordinary scrolling and browser-level keyboard zoom remain available. Existing browser zoom is not forcibly reset, preserving accessibility preferences.
+
+## Mathematical notation in local discussions (v0.1.6)
+
+The Reader's local Ask and Translate windows use the same KaTeX-enabled Markdown renderer as the Side Panel. Inline and display formulas remain readable in a narrow local discussion window; long equations scroll within the message. Original selected PDF text remains untouched, and the Reader does not re-typeset the source PDF.
