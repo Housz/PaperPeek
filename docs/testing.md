@@ -1,4 +1,4 @@
-# Test plan — v0.1.5
+# Test plan — v0.1.6
 
 **Test strategy:** deterministic unit tests in CI + real Chrome/PDF/provider manual smoke. Do not infer successful production behavior from mocked tests.
 
@@ -124,3 +124,20 @@ Review the approved Issue #11 artwork visually in a real Chrome profile; binary 
 - Left outline direct access, expand/collapse independent of navigation, current section only when known, no-outline fallback, discussion counts, resize/narrow drawer, both navigation and Chrome Side Panel open.
 - Provider mark and exact model ID update; title tooltip and accessible name; local assets only.
 - Real Chrome mouse selection across pages, zoom/rotation, overlapping marks, screen-reader/keyboard focus and browser native viewer compatibility remain necessary beyond DOM mocks.
+
+## v0.1.6 LaTeX rendering regression matrix (Issue #16)
+
+| ID | Input / surface | Expected |
+|---|---|---|
+| TEX01 | Inline `$...$` and `\\(...\\)` | KaTeX inline math, no raw delimiters |
+| TEX02 | Display `$$...$$` and `\\[...\\]` | Display math with local scroll on narrow panels |
+| TEX03 | aligned, cases, bmatrix and math/latex/tex fences | Common environments render; code fences remain code |
+| TEX04 | Math inside lists, tables, headings and blockquotes | Markdown structure remains intact |
+| TEX05 | Currency `$5 and $10` and escaped dollars | No accidental math parsing |
+| TEX06 | Malformed command and untrusted `\\href{javascript:...}` | Visible fallback; no unsafe anchor/HTML |
+| TEX07 | `[PDF p.N]` inside TeX annotation plus citation outside | Only ordinary prose hint becomes a page button |
+| TEX08 | Side Panel chat + Overview + Paper Card | Same formula renderer; raw Markdown export unchanged |
+| TEX09 | Reader local Ask and Translate | Same formula renderer as Side Panel |
+| TEX10 | Production build and Release ZIP | KaTeX CSS and WOFF2 fonts included locally, no CDN dependency |
+
+Unsupported custom macros/package extensions are documented as a limitation. PDF.js source pages remain unchanged and are not re-typeset. CI uses dummy keys and mocked providers; real desktop Chrome remains a separate manual acceptance step.
