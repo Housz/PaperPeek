@@ -1,5 +1,24 @@
-# Reading Loop branch verification — 2026-11-13
+# Verification report — v0.1.6 (updated 2026-12-17)
 
+## v0.1.6 release verification — PASS
+
+- **Merged PR:** [#17](https://github.com/Housz/PaperPeek/pull/17), merged 2026-12-17 as `fd2938094c50fce4365963fc6be0c51466a030d9`. Issue [#16](https://github.com/Housz/PaperPeek/issues/16) was closed by the merge.
+- **PR CI:** [run #339](https://github.com/Housz/PaperPeek/actions/runs/49964493609) passed on the final PR head: `npm ci`, TypeScript, **162 tests across 20 files**, Vite build, Reader entry and packaged asset checks.
+- **Main CI:** [run #340](https://github.com/Housz/PaperPeek/actions/runs/49964598707) passed on the merge commit with the same locked-install, typecheck, test, build and package checks.
+- **Release workflow:** [run #45](https://github.com/Housz/PaperPeek/actions/runs/49964598699) completed successfully. It ran locked dependency installation, TypeScript, **162 tests across 20 files**, production build, package checks, Release publication and post-upload verification.
+- **Published pre-release:** [PaperPeek v0.1.6](https://github.com/Housz/PaperPeek/releases/tag/v0.1.6).
+- **Assets:** `PaperPeek-v0.1.6-chrome.zip` (1,560,338 bytes) and `SHA256SUMS.txt`.
+- **SHA-256:** `f81744ecf02ffa6dba616ed57eaf42478f754fd875d0d070863e2a0229ca771e`.
+- The Release workflow downloaded the public ZIP and checksum again, verified `sha256sum -c`, ran `unzip -t`, and checked the root `manifest.json`, `sidepanel.html`, `reader.html` and local KaTeX WOFF2 assets.
+- GitHub commit status `paperpeek/release-assets` is **success** on the release commit and links to the public Release.
+
+### Acceptance boundary
+
+The release is an **experimental MVP**. CI uses deterministic fixtures, mocked Chrome/provider boundaries and dummy credentials. It does **not** certify real desktop Chrome native Side Panel lifecycle, real-world publisher PDF compatibility, live OpenAI/DeepSeek/Gemini calls, mouse/touch selection across all PDF layouts, or human usability. Those remain explicit manual acceptance tasks; do not infer them from the green CI or Release workflow.
+
+---
+
+## Issue #14 Reading Loop implementation checkpoint — 2026-11-13
 Local TypeScript, Vitest (105/105 across 18 files, repeated three times after adversarial review fixes), and Vite production build passed for the Issue #14 implementation checkpoint. No GitHub Actions run or release was requested. New tests cover anchors/session lifecycle, actual Side Panel DOM with mocked Chrome/provider, Reader DOM with mocked PDF.js/Chrome, and bounded translation prompts. See [full matrix and limitations](reading-loop.md).
 
 Installed Chromium startup was attempted but blocked by this executor's Unix socket permissions; existing managed-browser policy does not allow extension installation UI. Real extension, publisher/provider, quantitative navigation and 3–5-person usability acceptance therefore remain **not verified**. Do not equate mocked tests with end-to-end acceptance.
