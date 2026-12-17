@@ -39,3 +39,9 @@ Prioritize success rate on real arXiv PDFs, user time-to-understanding, quote ve
 ## v0.1.4 completed workflow continuity
 
 Per-tab ephemeral sessions, Side Panel reopen, tab-close cleanup, delayed model answer routing and conventional Settings gear. Future versions may add user-opt-in durable research history, but **no automatic archival** is introduced in this patch.
+
+## v0.1.6 completed
+
+- Issues #14/#15 Reading Loop work is now the development baseline: optional PDF.js Reader, evidence navigation, local selection Ask/Translate and Reader discussions.
+- Issue #16: shared KaTeX rendering in Side Panel chat, Reader local discussions, structured Overview and Paper Card preview. Markdown source/export is unchanged.
+- Remaining: real desktop Chrome smoke tests for Reader/selection/navigation and provider workflows; support for arbitrary custom TeX packages/macros remains outside the renderer guarantee.
