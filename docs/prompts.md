@@ -1,6 +1,6 @@
-# PaperPeek Prompt Library (v1.0.0)
+# PaperPeek Prompt Library (v1.1.0)
 
-**Code:** `src/lib/prompts.ts` · **Updated:** 2026-11-03 · **Owner:** PaperPeek maintainers.
+**Code:** `src/lib/prompts.ts` · **Updated:** 2026-12-17 · **Owner:** PaperPeek maintainers.
 
 ## Purpose
 
