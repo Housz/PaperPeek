@@ -583,20 +583,20 @@ describe("reader journeys (actual Side Panel DOM with mocked Chrome/API)", () =>
 
   it("renders LaTeX across overview, chat and Paper Card without changing Markdown export", async () => {
     const formulaDigest = JSON.stringify({
-      tldr: String.raw\`能量关系为 $E=mc^2$。\`,
-      problem: String.raw\`约束满足 \(g(x)\leq 0\)。\`,
-      approach: [String.raw\`目标函数：$$\min_x f(x)$$\`],
+      tldr: String.raw`能量关系为 $E=mc^2$。`,
+      problem: String.raw`约束满足 \(g(x)\leq 0\)。`,
+      approach: [String.raw`目标函数：$$\min_x f(x)$$`],
       findings: [{
-        text: String.raw\`残差为 \(r_i\)，符合实验观察。\`,
+        text: String.raw`残差为 \(r_i\)，符合实验观察。`,
         page: 2, quote: "Results improved accuracy on three datasets."
       }],
-      limitations: [String.raw\`误差界为 \(\epsilon\)。\`],
+      limitations: [String.raw`误差界为 \(\epsilon\)。`],
       keywords: ["numerical method"]
     });
     mock.generate.mockImplementation(async ({ prompt }: { prompt: string }) =>
       prompt.includes('"tldr"')
         ? formulaDigest
-        : String.raw\`## 方法解释
+        : String.raw`## 方法解释
 
 模型使用 $x_i$ 和 \(\alpha\)；目标为：
 
@@ -605,7 +605,7 @@ $$
 $$
 
 - 保留原始变量
-- 不改变公式含义\`);
+- 不改变公式含义`);
     await mountSidePanel();
     await vi.waitFor(() => expect(byId("paperTitle").textContent).toContain("2601.00001"));
     click("analyzeBtn");
