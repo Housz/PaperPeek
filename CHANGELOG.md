@@ -5,24 +5,31 @@ All notable changes are recorded here. Versions follow semantic versioning for M
 ## [0.1.6] - 2026-12-17
 
 ### Added
-- Complete the latest Issue #14 / #15 Reading Loop development work in the v0.1.6 release baseline: optional PDF.js Reader, reliable evidence/page navigation, return-to-reading-position, text selection, local Ask/Translate discussions and Cite-to-main-draft.
-- Preserve the original Chrome PDF workflow; the enhanced Reader is opt-in and does not globally take over PDF MIME handling.
+- Ship the Issue #14 / #15 Reading Loop baseline: opt-in PDF.js Reader with page navigation, fit/zoom, search, outline, rotation, selectable text, internal links and return-to-reading-position.
+- Add fingerprinted document identity and source/Reader shared reading sessions, with exact-quote, page-only and explicit failure navigation states.
+- Add local selection Ask/Translate, saved per-document discussions, Cite-to-main-draft, multi-citation cards, discussion markers, left Outline/Discussions navigation and current-tab/new-tab Reader modes.
+- Preserve the native Chrome PDF workflow by default; the enhanced Reader is opt-in and does not globally intercept PDF MIME handling.
+- Show the provider mark and configured model ID in the compact AI header.
+- Bundle KaTeX 0.19.1 and `@mdit/plugin-katex` 1.2.1 locally; support inline/display dollar and bracket delimiters, aligned/cases/matrix environments and math/LaTeX/TeX fences.
+- Use local KaTeX CSS/fonts with responsive horizontal scrolling for wide display equations in narrow Side Panel and Reader discussions.
+- Standardize formula output guidance in overview, Q&A and contextual translation prompts; prompt library version 1.1.0.
 
 ### Fixed
 - **[#16](https://github.com/Housz/PaperPeek/issues/16):** Render common LaTeX formulas in all AI-generated Markdown surfaces rather than exposing raw formula delimiters/source.
 - Share one KaTeX-enabled Markdown renderer across Side Panel chat, Reader local Ask/Translate, structured Overview fields and Paper Card preview.
 - Preserve PDF page navigation hints outside rendered math; ignore MathML/KaTeX nodes so citation-like text inside formulas cannot become false page links.
 - Keep Markdown source, copy and `.md` download unchanged; formula typesetting is presentation-only.
-
-### Added
-- Bundle KaTeX 0.19.1 and `@mdit/plugin-katex` 1.2.1 locally; support inline/display dollar and bracket delimiters, aligned/cases/matrix environments and math/LaTeX/TeX fences.
-- Use local KaTeX CSS/fonts with responsive horizontal scrolling for wide display equations in narrow Side Panel and Reader local discussions.
-- Standardize formula output guidance in overview, Q&A and contextual translation prompts; prompt library version 1.1.0.
 - Bound macro expansion and formula size; disable trusted TeX HTML/URL commands and keep malformed formula fallback visible.
 
-### Quality
-- Add regression coverage for inline/display syntax, environments, fences, tables/lists, currency text, code blocks, unsafe TeX, citation hints, Side Panel overview/chat/Card and Reader local Ask/Translate.
-- CI and Release packaging verify the local KaTeX stylesheet and WOFF2 font assets are present.
+### Quality and delivery
+- Add regression coverage for inline/display syntax, standalone environments, fences, tables/lists, currency text, code blocks, unsafe TeX, citation hints, Side Panel overview/chat/Card and Reader local Ask/Translate.
+- Verify local KaTeX stylesheet and WOFF2 font assets in the extension build and Release ZIP.
+- Validate embedded Release workflow shell scripts, prevent duplicate publish steps, use locked dependency installation, and verify the downloaded ZIP against its SHA-256 checksum.
+- Keep the original PDF page unchanged; KaTeX only typesets AI-generated or user-authored Markdown, never the source PDF.
+
+### Limits
+- KaTeX covers common LaTeX, not every package-specific macro or custom preamble.
+- Real desktop Chrome Reader/native Side Panel, publisher compatibility, live-provider and human usability acceptance remain separate manual checks; mocked CI does not imply these passed.
 
 ## [0.1.5] - 2026-11-07
 
@@ -113,21 +120,3 @@ All notable changes are recorded here. Versions follow semantic versioning for M
 - No PDF.js interactive viewer, precision selection/highlight, multimodal image crop, OCR or multi-paper features.
 - Model-suggested page hints inside free-form chat are not source-verified.
 - Browser-only keys are not a hardened secret store. Live model/PDF browser tests must be run by an authorized key holder.
-
-## Unreleased — Issue #14 Reading Loop branch
-
-- Opt-in full-tab PDF.js Reader with page controls, fit/zoom, search, outline, rotation, selectable text, internal links and return-to-reading-position.
-- Fingerprinted document identity, explicit source/Reader shared reading sessions, and trustworthy exact-quote/page-only/failure navigation.
-- Selection Ask creates a draft; Translate explicitly sends bounded context to the configured provider in the existing Side Panel. Draft conflict controls prevent silent replacement.
-- Preserve source tabs and native PDF default; transient raw local bytes and same-file recovery, no permanent library.
-- Fix image Markdown fallback so disabled remote images do not become tracking links.
-- No release/merge/Actions execution. Real desktop Chrome/site/provider/human usability acceptance remains separate from deterministic tests.
-
-## Unreleased — Issue #15 reading experience (development branch)
-
-- Local selection Ask/Translate popup, explicit persistent discussions and per-document deletion, distinct source and discussion highlights.
-- Three selection actions with direct/Alt/Ctrl preference; multi-citation main drafts and per-card return navigation.
-- Left Outline/Discussions navigation with hierarchical outline, resizing and narrow-screen drawer.
-- Explicit current-tab/new-tab Reader modes without default PDF interception; source/main-workspace continuity.
-- Compact provider mark + model-ID header, bundled mark assets and provenance.
-- Added lifecycle, persistence, citation and preference regressions; updated real-browser harness. No release or live-provider acceptance implied.
