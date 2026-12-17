@@ -1,4 +1,4 @@
-# Reading experience — Issue #15 development
+# Reading experience — v0.1.6
 
 ## Two reading modes
 
@@ -30,7 +30,7 @@ The main AI header shows the provider mark plus configured model ID, with a full
 
 ## Verification distinction
 
-Automated tests use deterministic Chrome/PDF/model mocks. The Playwright script exercises the built MV3 package with synthetic network if a permitted Chromium environment is available. It does not test a live provider or replace real native Side Panel usability checks. See `verification.md` for executed status. No release is authorized by this issue.
+Automated tests use deterministic Chrome/PDF/model mocks. The Playwright script exercises the built MV3 package with synthetic network if a permitted Chromium environment is available. It does not test a live provider or replace real native Side Panel usability checks. See `verification.md` for executed status. This implementation is included in v0.1.6; real desktop Chrome, live-provider and human usability acceptance remain separate.
 
 Concurrent editing: saved discussions use per-document Web Locks and optimistic revisions. If another Reader edits or deletes the same discussion, a stale write is rejected with a copy/reopen message rather than silently overwriting the other window. Closing a request before completion leaves its submitted question available for retry on reopening.
 
