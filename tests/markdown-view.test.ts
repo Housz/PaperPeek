@@ -155,7 +155,7 @@ Unsafe: $\href{javascript:alert(1)}{click}$`);
 
   it("never turns PDF page-like text inside a rendered formula into a navigation button", () => {
     const target = document.createElement("div");
-    renderMarkdownInto(target, String.raw`$$\text{[PDF p.2]}$$ and [PDF p.3]`);
+    renderMarkdownInto(target, String.raw`\(\text{[PDF p.2]}\) and [PDF p.3]`);
     const navigate = vi.fn();
     attachPdfPageHints(target, 5, navigate);
     expect(target.querySelectorAll("button.page-link")).toHaveLength(1);
