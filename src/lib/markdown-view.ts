@@ -55,12 +55,12 @@ function normalizeMathFences(source: string): string {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (activeFence) {
-      const close = new RegExp("^\\s*" + (activeFence.marker === "\`" ? "\`" : "~") +
-        "{" + activeFence.length + ",}\\s*$");
+      const marker = activeFence.marker === String.fromCharCode(96) ? String.fromCharCode(96) : "~";
+      const close = new RegExp("^\\s*" + marker + "{" + activeFence.length + ",}\\s*$");
       if (close.test(line)) activeFence = null;
       continue;
     }
-    const opening = line.match(/^(\s*)(\`{3,}|~{3,})([^\s\`~]*)(.*)$/);
+    const opening = line.match(/^(\s*)([\x60~]{3,})([^\s\x60~]*)(.*)$/);
     if (!opening) continue;
     const [, indent, fence, language, rest] = opening;
     activeFence = { marker: fence[0] as "`" | "~", length: fence.length };
