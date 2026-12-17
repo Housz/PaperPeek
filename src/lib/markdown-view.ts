@@ -97,6 +97,16 @@ export function attachPdfPageHints(
   navigate: (page: number) => void
 ): void {
   if (!Number.isSafeInteger(maxPage) || maxPage < 1) return;
+  // KaTeX emits both visible HTML and hidden MathML/TeX annotation text.
+  // Mark every descendant text node so citation-like strings inside a formula
+  // can never become a clickable PDF navigation hint.
+  const mathTextNodes = new WeakSet<Text>();
+  const mathRoots = element.querySelectorAll(".katex, .katex-display, math, annotation");
+  for (const root of mathRoots) {
+    const mathWalker = document.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+    let mathNode: Node | null;
+    while ((mathNode = mathWalker.nextNode())) mathTextNodes.add(mathNode as Text);
+  }
   const walker = document.createTreeWalker(element, 4 /* NodeFilter.SHOW_TEXT */);
   const matches: Text[] = [];
   let node: Node | null;
@@ -104,7 +114,8 @@ export function attachPdfPageHints(
     const text = node as Text;
     if (!/\[PDF p\.\d+\]/.test(text.data)) continue;
     const parent = text.parentElement;
-    if (parent?.namespaceURI === "http://www.w3.org/1998/Math/MathML" ||
+    if (mathTextNodes.has(text) ||
+        parent?.namespaceURI === "http://www.w3.org/1998/Math/MathML" ||
         parent?.closest("a, code, pre, button, .katex, .katex-display, math, annotation")) continue;
     matches.push(text);
   }
