@@ -4,13 +4,13 @@ function inline(text: string): string {
   return text.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
 }
 function bulletItem(value: string): string {
-  const normalized = value.replace(/\\r\\n?/g, "\\n").trim();
-  const containsDisplayMath = /(^|\\n)\\s*(?:\\$\\$|\\\\\\[|\\\\begin\\{(?:equation|align|alignat|gather|multline|flalign)\\*?\\})/.test(normalized);
+  const normalized = value.replace(/\r\n?/g, "\n").trim();
+  const containsDisplayMath = /(^|\n)\s*(?:\$\$|\\\[|\\begin\{(?:equation|align|alignat|gather|multline|flalign)\*?\})/.test(normalized);
   if (!containsDisplayMath) return "- " + inline(normalized);
   // Keep display equations as block math inside a Markdown list item.
-  return normalized.split("\\n").map((line, index) =>
+  return normalized.split("\n").map((line, index) =>
     index === 0 ? "- " + line : "  " + line
-  ).join("\\n");
+  ).join("\n");
 }
 function bullets(items: string[]): string {
   return items.length ? items.map(bulletItem).join("\\n") : "- 论文未提供足够信息。";
