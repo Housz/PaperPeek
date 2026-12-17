@@ -141,3 +141,5 @@ Review the approved Issue #11 artwork visually in a real Chrome profile; binary 
 | TEX10 | Production build and Release ZIP | KaTeX CSS and WOFF2 fonts included locally, no CDN dependency |
 
 Unsupported custom macros/package extensions are documented as a limitation. PDF.js source pages remain unchanged and are not re-typeset. CI uses dummy keys and mocked providers; real desktop Chrome remains a separate manual acceptance step.
+
+`tests/release.test.ts` also checks that the Release workflow has exactly one publish/verify/status step and runs `bash -n` against every embedded shell script. The Release workflow uses `npm ci`, checks Reader/KaTeX assets, downloads the public ZIP and checksum after publishing, and verifies `sha256sum -c` before recording the release status.
