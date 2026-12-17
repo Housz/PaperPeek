@@ -585,7 +585,7 @@ describe("reader journeys (actual Side Panel DOM with mocked Chrome/API)", () =>
     const formulaDigest = JSON.stringify({
       tldr: String.raw`能量关系为 $E=mc^2$。`,
       problem: String.raw`约束满足 \(g(x)\leq 0\)。`,
-      approach: [String.raw`目标函数：$$\min_x f(x)$$`],
+      approach: [String.raw`目标函数：\n\n$\n\min_x f(x)\n$`],
       findings: [{
         text: String.raw`残差为 \(r_i\)，符合实验观察。`,
         page: 2, quote: "Results improved accuracy on three datasets."
