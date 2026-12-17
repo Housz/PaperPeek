@@ -4,8 +4,8 @@
 
 ## Install from GitHub Releases (recommended)
 
-1. Open [PaperPeek Releases](https://github.com/Housz/PaperPeek/releases) and select **v0.1.5**.
-2. Under **Assets**, download `PaperPeek-v0.1.5-chrome.zip`. **Do not use the auto-generated GitHub Source code ZIP**, which is not the built extension.
+1. Open [PaperPeek Releases](https://github.com/Housz/PaperPeek/releases) and select **v0.1.6**.
+2. Under **Assets**, download `PaperPeek-v0.1.6-chrome.zip`. **Do not use the auto-generated GitHub Source code ZIP**, which is not the built extension.
 3. Unzip into a stable local folder. The folder you select must directly contain `manifest.json`.
 4. In Chrome open `chrome://extensions`, enable Developer mode → **Load unpacked** → select that folder.
 5. Configure your own AI API Key in PaperPeek Settings.
@@ -75,7 +75,7 @@ Overview highlights research problem, mechanism, evidence/limitations. Key techn
 
 Never paste keys in issues, screenshots or debugging logs. Use a separate limited-quota API key.
 
-## Markdown reading and Paper Card (v0.1.5)
+## Markdown reading and Paper Card (v0.1.6)
 
 **Ask:** AI responses now render Markdown headings, emphasis, nested lists, tables and fenced code as reading content. References such as `[PDF p.3]` are clickable *navigation hints* only; their source location is not independently verified. Raw HTML in the answer is escaped rather than executed, and remote images are never loaded automatically.
 
