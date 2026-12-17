@@ -4,7 +4,7 @@ This file is the **entry point for coding agents and new maintainers**. Read it 
 
 ## Mission and frozen scope
 
-Version v0.1.5 is a **single current-PDF** reading helper with structure-focused summaries, Q&A, a short reusable Markdown Paper Card, and local BYOK provider settings. Public arXiv and permissioned local/public PDF sources first. No backend, no user accounts, no paper library, no external integrations, no automatic publication or notebook sync.
+Version v0.1.6 is a **single current-PDF** reading helper with structure-focused summaries, Q&A, a short reusable Markdown Paper Card, and local BYOK provider settings. Public arXiv and permissioned local/public PDF sources first. No backend, no user accounts, no paper library, no external integrations, no automatic publication or notebook sync.
 
 ## Read order
 
@@ -34,7 +34,7 @@ Version v0.1.5 is a **single current-PDF** reading helper with structure-focused
 - `src/lib/markdown.ts` deterministic Markdown export
 - `src/lib/storage.ts` per-provider BYOK profiles, opt-in persistent keys, legacy migration
 - `src/lib/tab-workspace.ts` compressed per-tab ephemeral research state; must never contain API keys
-- `src/lib/markdown-view.ts` only untrusted Markdown presentation boundary; raw HTML forbidden, no remote images
+- `src/lib/markdown-view.ts` only untrusted Markdown/LaTeX presentation boundary; raw HTML forbidden, no remote images; KaTeX trust disabled
 - `public/icons/` approved Issue #11 PNG icon assets and `docs/branding/` asset contract
 - `tests/` deterministic unit tests; no real API credentials
 - `.github/workflows/ci.yml` checks and per-version CI artifact
@@ -72,16 +72,37 @@ Write an ADR in `docs/decisions/` for migration to MIME Handler, PDF.js viewer, 
 - Updating prompt templates requires bilingual first mention and evidence abstention checks; bump PROMPT_LIBRARY_VERSION on substantive changes.
 - Use `docs/verification.md` to distinguish CI green from manually verified publisher/Chrome behavior.
 
-## v0.1.5 handoff note
+## v0.1.6 handoff note
 
 Run `tests/tab-workspace.test.ts` and `tests/reader-flows.test.ts` after modifying tab activation, state snapshots, async model tasks, model selection, PDF citation navigation, or Side Panel reopening. The workspaces live in `chrome.storage.session` and are cleared on browser restart/extension reload; do not silently turn them into an archival local database. Verify no API credentials enter the workspace snapshot. Follow `docs/tab-sessions.md`.
 
-## v0.1.5 model-status/release invariant
+## v0.1.6 model-status/release invariant
 
 - Keep a single topbar. `modelStatus` must show the active provider and exact model ID **used for new requests**, updating after settings save, and preserve a full tooltip on narrow sidebars. Do not disclose credentials.
 - Changes to GitHub Release automation require `tests/release.test.ts`, full CI and a successful release workflow. Do not silently replace a published tag/asset; bump version for future releases. Update README with verified GitHub release link.
 
-## v0.1.5 issue-specific invariants
+## v0.1.6 issue-specific invariants
 
 - Issue #7: Render AI explanations and Paper Card preview via the bundled safe Markdown parser, **not** raw model HTML. Keep untrusted HTML disabled, restrict links, disable network image loading; preserve PDF citation behavior and original `.md` copy/download. Maintain `tests/markdown-view.test.ts` and `tests/reader-flows.test.ts`.
 - Issue #11: Use original PNGs from asset branch, wired into Chrome Manifest. Never replace supplied artwork with generated substitutes. `tests/icons.test.ts` checks all four sizes; GitHub Release ZIP verifies all icon paths.
+
+## Issue #14 development branch (supersedes frozen viewer scope above)
+
+The owner authorized implementing Reading Loop on a new branch only. Do not merge main, create tags, dispatch Actions, or publish a release. Validate locally; Actions is unavailable. No default PDF interception.
+
+Read `docs/reading-loop.md` and ADR `docs/decisions/0002-reading-loop.md`. `reader.html` / `src/reader.ts` implement an opt-in full-tab PDF.js Reader; the existing Side Panel remains the sole AI surface. `anchors.ts` owns document fingerprints and A/B/C navigation. `reading-loop.ts` owns explicit reading sessions: a source and its Reader share one synthetic workspace owner, whereas independently opened same-URL sources remain separate. A document fingerprint is not a session ID.
+
+Explicit Translate now also authorizes an AI request. Selection, Ask-draft creation, search, scroll and navigation must never invoke AI. Source/Reader state is temporary, PDF bytes never enter storage. New selection must not silently discard an edited draft. Unverified model page hints must not receive exact quote highlights. Do not claim real Chrome or human-study acceptance from DOM tests; record execution limits precisely.
+
+## Issue #15 development branch (supersedes #14 UI/lifetime constraints)
+
+Read ADR `docs/decisions/0003-local-reading-discussions.md`. Reader now has independent local Ask/Translate interactions; the Side Panel remains the main whole-paper conversation. Cite adds multiple anchored cards without triggering AI. Local saved discussions are the only newly durable research data: `src/lib/annotations.ts` whitelists selected text, anchors and local messages in `storage.local`, keyed by document content. Never persist credentials, source file paths or PDF bytes in annotations. Rebind restored anchors to a new session only after matching the content fingerprint. Main paper workspaces remain ephemeral and tab-isolated. Translation is transient until saved or followed by a question. `reader-settings.ts` stores interaction preferences separately.
+
+Same-tab Reader navigation is supported alongside default new-tab opening. Both the source and Reader URL are valid views of that same-tab session. Use `sessionMatchesTab`, not a one-sided Reader URL check. Native PDF remains optional and is not intercepted. Build and test locally; no Actions, main merge, tag or release is authorized. See the final verification record for actual browser limits.
+
+## v0.1.6 Issue #16 invariant
+
+- All AI Markdown surfaces (Side Panel chat, structured Overview, Paper Card preview, Reader local Ask/Translate) use the shared KaTeX-enabled `renderMarkdownInto()`. Do not add a one-off renderer.
+- Preserve the original Markdown/LaTeX string for Paper Card copy/download and stored conversations. Never persist generated HTML.
+- KaTeX must remain locally bundled with CSS/fonts; no CDN. Keep `trust: false`, `maxExpand`, `maxSize`, safe HTML policy and visible fallback.
+- PDF source text/selection is not LaTeX markup and must not be typeset. Page-hint conversion must ignore MathML/KaTeX descendants.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   askPrompt, overviewPrompt, PROMPT_PRESETS,
-  PROMPT_LIBRARY_VERSION, presetById
+  PROMPT_LIBRARY_VERSION, MATH_FORMAT_GUIDANCE, presetById
 } from "../src/lib/prompts";
 import type { Paper } from "../src/types";
 
@@ -19,6 +19,17 @@ describe("versioned scientific reading prompts", () => {
     expect(text).toContain("truncated");
     expect(text).toContain("作者主张");
     expect(text).toContain("quote");
+  });
+  it("requires consistent renderable LaTeX delimiters across reading tasks", () => {
+    expect(PROMPT_LIBRARY_VERSION).toBe("1.1.0");
+    const dollar = String.fromCharCode(36);
+    expect(MATH_FORMAT_GUIDANCE).toContain(dollar + "..." + dollar);
+    expect(MATH_FORMAT_GUIDANCE).toContain(dollar + dollar + "..." + dollar + dollar);
+    expect(MATH_FORMAT_GUIDANCE).not.toContain(dollar + "... " + dollar);
+    expect(MATH_FORMAT_GUIDANCE).toContain("\\(");
+    expect(MATH_FORMAT_GUIDANCE).toContain("\\[");
+    expect(overviewPrompt(paper)).toContain(MATH_FORMAT_GUIDANCE);
+    expect(askPrompt(paper, "解释公式", [])).toContain(MATH_FORMAT_GUIDANCE);
   });
   it("uses bounded history and places question after untrusted PDF material", () => {
     const text = askPrompt(paper, "为什么?", [{ role: "user", text: "previous" }]);

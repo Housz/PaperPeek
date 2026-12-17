@@ -1,4 +1,4 @@
-# Test plan — v0.1.5
+# Test plan — v0.1.6
 
 **Test strategy:** deterministic unit tests in CI + real Chrome/PDF/provider manual smoke. Do not infer successful production behavior from mocked tests.
 
@@ -12,7 +12,7 @@
 
 CI runs TypeScript check, unit tests and bundle build; publishes `dist` artifact.
 
-## UI acceptance (v0.1.5)
+## UI acceptance (v0.1.6)
 
 Check at 300 / 360 / 450px sidebar width, light and OS-dark modes: source strip is compact and hidden when no PDF or while Settings is open; only Overview / Ask / Card are main tabs; explanation quick questions live in Ask; Settings back restores last reading tab; empty-state actions reflect PDF+BYOK readiness; keyboard arrow keys navigate tabs; paper text, page links, chat and Markdown do not clip horizontally.
 
@@ -112,3 +112,34 @@ Also test 300/360/450px Side Panel widths, restricted file permission and offlin
 | ICON02 | Build/release asset ZIP | All icon sizes included, Manifest references existing files |
 
 Review the approved Issue #11 artwork visually in a real Chrome profile; binary file/PNG header tests cannot certify rendering at every DPI. The UI DOM tests use simulated Chrome and model calls, not a real desktop browser.
+
+## Issue #15 acceptance checklist
+
+- Selection direct / Alt / Ctrl modes, keyboard selection / Alt+Q, copy without unintended menu/action, menu on viewport edges.
+- Ask opens without API request; Submit makes one local request with selected text and local history only. Main chat is unchanged.
+- Close during generation, Stop, Retry, persisted question reopen, explicit Save of transient translation, translation follow-up, and storage quota failure feedback.
+- Multiple citation cards retain existing draft text, duplicates/caps are explicit, sent cards survive panel reopen, failed API restores draft and cards, each card returns to its own source.
+- Delete during generation, delete from another tab, clear document, reopen same content, changed content identity; verify no resurrection or cross-document leak.
+- Current/new tab opening, initial ready race, failed navigation rollback, Back/Forward, return source after source close, same-tab final cleanup.
+- Left outline direct access, expand/collapse independent of navigation, current section only when known, no-outline fallback, discussion counts, resize/narrow drawer, both navigation and Chrome Side Panel open.
+- Provider mark and exact model ID update; title tooltip and accessible name; local assets only.
+- Real Chrome mouse selection across pages, zoom/rotation, overlapping marks, screen-reader/keyboard focus and browser native viewer compatibility remain necessary beyond DOM mocks.
+
+## v0.1.6 LaTeX rendering regression matrix (Issue #16)
+
+| ID | Input / surface | Expected |
+|---|---|---|
+| TEX01 | Inline `$...$` and `\\(...\\)` | KaTeX inline math, no raw delimiters |
+| TEX02 | Display `$$...$$` and `\\[...\\]` | Display math with local scroll on narrow panels |
+| TEX03 | aligned, cases, bmatrix and math/latex/tex fences | Common environments render; code fences remain code |
+| TEX04 | Math inside lists, tables, headings and blockquotes | Markdown structure remains intact |
+| TEX05 | Currency `$5 and $10` and escaped dollars | No accidental math parsing |
+| TEX06 | Malformed command and untrusted `\\href{javascript:...}` | Visible fallback; no unsafe anchor/HTML |
+| TEX07 | `[PDF p.N]` inside TeX annotation plus citation outside | Only ordinary prose hint becomes a page button |
+| TEX08 | Side Panel chat + Overview + Paper Card | Same formula renderer; raw Markdown export unchanged |
+| TEX09 | Reader local Ask and Translate | Same formula renderer as Side Panel |
+| TEX10 | Production build and Release ZIP | KaTeX CSS and WOFF2 fonts included locally, no CDN dependency |
+
+Unsupported custom macros/package extensions are documented as a limitation. PDF.js source pages remain unchanged and are not re-typeset. CI uses dummy keys and mocked providers; real desktop Chrome remains a separate manual acceptance step.
+
+`tests/release.test.ts` also checks that the Release workflow has exactly one publish/verify/status step and runs `bash -n` against every embedded shell script. The Release workflow uses `npm ci`, checks Reader/KaTeX assets, downloads the public ZIP and checksum after publishing, and verifies `sha256sum -c` before recording the release status.

@@ -2,6 +2,35 @@
 
 All notable changes are recorded here. Versions follow semantic versioning for MVP milestones.
 
+## [0.1.6] - 2026-12-17
+
+### Added
+- Ship the Issue #14 / #15 Reading Loop baseline: opt-in PDF.js Reader with page navigation, fit/zoom, search, outline, rotation, selectable text, internal links and return-to-reading-position.
+- Add fingerprinted document identity and source/Reader shared reading sessions, with exact-quote, page-only and explicit failure navigation states.
+- Add local selection Ask/Translate, saved per-document discussions, Cite-to-main-draft, multi-citation cards, discussion markers, left Outline/Discussions navigation and current-tab/new-tab Reader modes.
+- Preserve the native Chrome PDF workflow by default; the enhanced Reader is opt-in and does not globally intercept PDF MIME handling.
+- Show the provider mark and configured model ID in the compact AI header.
+- Bundle KaTeX 0.19.1 and `@mdit/plugin-katex` 1.2.1 locally; support inline/display dollar and bracket delimiters, aligned/cases/matrix environments and math/LaTeX/TeX fences.
+- Use local KaTeX CSS/fonts with responsive horizontal scrolling for wide display equations in narrow Side Panel and Reader discussions.
+- Standardize formula output guidance in overview, Q&A and contextual translation prompts; prompt library version 1.1.0.
+
+### Fixed
+- **[#16](https://github.com/Housz/PaperPeek/issues/16):** Render common LaTeX formulas in all AI-generated Markdown surfaces rather than exposing raw formula delimiters/source.
+- Share one KaTeX-enabled Markdown renderer across Side Panel chat, Reader local Ask/Translate, structured Overview fields and Paper Card preview.
+- Preserve PDF page navigation hints outside rendered math; ignore MathML/KaTeX nodes so citation-like text inside formulas cannot become false page links.
+- Keep Markdown source, copy and `.md` download unchanged; formula typesetting is presentation-only.
+- Bound macro expansion and formula size; disable trusted TeX HTML/URL commands and keep malformed formula fallback visible.
+
+### Quality and delivery
+- Add regression coverage for inline/display syntax, standalone environments, fences, tables/lists, currency text, code blocks, unsafe TeX, citation hints, Side Panel overview/chat/Card and Reader local Ask/Translate.
+- Verify local KaTeX stylesheet and WOFF2 font assets in the extension build and Release ZIP.
+- Validate embedded Release workflow shell scripts, prevent duplicate publish steps, use locked dependency installation, and verify the downloaded ZIP against its SHA-256 checksum.
+- Keep the original PDF page unchanged; KaTeX only typesets AI-generated or user-authored Markdown, never the source PDF.
+
+### Limits
+- KaTeX covers common LaTeX, not every package-specific macro or custom preamble.
+- Real desktop Chrome Reader/native Side Panel, publisher compatibility, live-provider and human usability acceptance remain separate manual checks; mocked CI does not imply these passed.
+
 ## [0.1.5] - 2026-11-07
 
 ### Fixed

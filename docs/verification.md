@@ -1,3 +1,11 @@
+# Reading Loop branch verification — 2026-11-13
+
+Local TypeScript, Vitest (105/105 across 18 files, repeated three times after adversarial review fixes), and Vite production build passed for the Issue #14 implementation checkpoint. No GitHub Actions run or release was requested. New tests cover anchors/session lifecycle, actual Side Panel DOM with mocked Chrome/provider, Reader DOM with mocked PDF.js/Chrome, and bounded translation prompts. See [full matrix and limitations](reading-loop.md).
+
+Installed Chromium startup was attempted but blocked by this executor's Unix socket permissions; existing managed-browser policy does not allow extension installation UI. Real extension, publisher/provider, quantitative navigation and 3–5-person usability acceptance therefore remain **not verified**. Do not equate mocked tests with end-to-end acceptance.
+
+---
+
 # Verification report — PaperPeek (through v0.1.4)
 
 **Date:** 2026-11-02  
@@ -132,3 +140,25 @@ The automated test counts above do **not** certify those browser/provider workfl
 - Real Chrome and actual provider smoke also remain pending; CI could not validate this version. The new source-level regression tests are committed but **have not executed successfully in Actions**.
 
 Maintainers: this blocked release is a delivery/environment issue; don't fabricate green checks or upload unverified artifacts by renaming old v0.1.4 binaries.
+
+## Issue #15 development verification (2026-11-13)
+
+- Changes implement local popup Ask/Translate, persistent local discussions, multiple main-chat citation cards, left navigation, same-tab/new-tab Reader opening and compact provider/model header.
+- Real Chromium launch was retried using installed `/usr/bin/chromium` and Playwright. Startup failed before any page/extension check at `socket() failed: Operation not permitted` (including the allowed elevated path). No alternative connected computer was available. **Real Chrome MV3/native Side Panel acceptance remains unexecuted**, not passed.
+- `scripts/browser-smoke.mjs` is updated for the new interactions and current-tab Back/Forward flow. It uses the actual built extension but synthetic network and an inactive extension tab hosting production Side Panel UI; it is not a substitute for native Side Panel, live API, publisher or human usability acceptance.
+- No live API key was used in automated tests; all provider responses are mocks. No GitHub Actions, release/tag or main merge were run.
+- Final integrated checks: TypeScript passed; all **142 tests across 20 files passed twice consecutively**; Vite production build passed; `git diff --check` and browser-harness syntax passed. Vite retains a >500 kB shared-chunk size warning. These are automated/mock results, not browser or live-provider acceptance.
+- Independent review follow-up: citation deduplication now distinguishes identical text using the original anchor's prefix/suffix and verification fields; sent citation navigation preserves that full anchor rather than rebuilding a quote-only target. Added a repeated-text regression covering save/reopen and exact target forwarding.
+- Independent review follow-up: unchanged navigation settings no longer trigger a second fit redraw. Layout requests now use a latest-request barrier so observer/navigation rendering cannot reuse a canvas while a newer layout clears layers. Added deferred-render/rapid-zoom and own-storage-notification regressions.
+- After these follow-up fixes: TypeScript and production build passed; **145 tests / 20 files passed twice consecutively**; diff whitespace check passed. Browser limits above are unchanged.
+
+### Reader-entry state regression fix
+
+The main Side Panel now hides the entire Reader-entry row (including open-mode menu) while the visible tab is PaperPeek Reader. It shows the entry on a usable native/source page, and hides it in Settings, on empty pages and on expired Reader pages. Detection uses the actual visible tab URL, not the shared workspace source URL or a tab ID that can also represent same-tab Back/Forward. View-only controls refresh even when the source and Reader share an unchanged workspace. Added regression coverage for source/Reader switching, same-tab Back/Forward, Side Panel reopening, settings and empty/expired pages.
+Verification for this follow-up: TypeScript, all 148 tests across 20 files, production build, diff whitespace check and browser-harness syntax passed. Native Chrome execution remains blocked as documented above.
+
+### PDF-only Ctrl+wheel zoom follow-up
+
+Previously there was no Reader wheel interception, so Ctrl+wheel could invoke browser page zoom rather than PDF rendering scale. Chrome documents automatic zoom as normally origin-scoped; Reader and panel share an extension origin. The reported panel coupling is consistent with that mechanism, but was not independently reproduced in real Chrome here. The new non-passive listener is scoped to PDF content, cancels cancellable Ctrl+wheel (including trackpad-style events), normalizes delta modes, clamps PDF scale and preserves the cursor's document point. Ordinary scrolling, form controls and keyboard/browser zoom remain unchanged; existing browser zoom is not automatically reset.
+
+TypeScript, all 151 tests across 20 files, production build and diff checks passed. The browser harness now includes trusted Ctrl+wheel and Reader/panel browser-zoom comparisons, but that runtime remains unexecuted due to the documented launch restriction.

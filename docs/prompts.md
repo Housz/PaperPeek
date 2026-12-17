@@ -1,6 +1,6 @@
-# PaperPeek Prompt Library (v1.0.0)
+# PaperPeek Prompt Library (v1.1.0)
 
-**Code:** `src/lib/prompts.ts` · **Updated:** 2026-11-03 · **Owner:** PaperPeek maintainers.
+**Code:** `src/lib/prompts.ts` · **Updated:** 2026-12-17 · **Owner:** PaperPeek maintainers.
 
 ## Purpose
 
@@ -78,3 +78,20 @@ Recommended prompt evaluation set (with permissions to share each paper):
 ## Prompt maintenance
 
 Do not patch random string literals in UI. Edit `PROMPT_PRESETS` and shared `FOUNDATION` in `src/lib/prompts.ts`. Bump `PROMPT_LIBRARY_VERSION` when behavior materially changes. Update test fixtures and release notes in same PR. No raw prompt or PDF document logging in public CI.
+
+## Selection translation (Reading Loop branch)
+
+`src/lib/translation.ts` adds a distinct bounded translation prompt without changing existing overview/Q&A wording. It sends the selected passage (max 6,000 characters), nearby text (bounded to 9,000) and title, never a local path or entire paper by default. It prioritizes faithful Chinese translation preserving quantities, symbols, conditions and uncertainty; missing extraction is disclosed rather than reconstructed. Trigger is an explicit Translate click. Real model fidelity is not certified by structural tests.
+
+## Mathematical output formatting (Prompt Library v1.1.0)
+
+Overview, Q&A and selection translation share one math-formatting contract:
+
+- Inline formulas use dollar or parenthesis delimiters.
+- Display formulas use double-dollar or bracket delimiters.
+- Multiline derivations use common environments such as aligned/cases inside a display delimiter.
+- Do not put formulas intended for typesetting in ordinary code blocks; a math-language fence is supported.
+- Preserve variables, subscripts, superscripts, operators, units and original mathematical relationships. Never reconstruct a formula missing from PDF extraction.
+- Translation preserves the source formula and does not reinterpret it.
+
+This is a rendering convention, not permission to invent missing mathematics. KaTeX covers common LaTeX; package-specific macros may remain as visible fallback source.

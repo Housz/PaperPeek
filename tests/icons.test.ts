@@ -6,7 +6,7 @@ const manifest = JSON.parse(readFileSync(resolve("public/manifest.json"), "utf8"
 
 describe("PaperPeek supplied Chrome PNG icons (issue #11)", () => {
   it("wires the original four PNG files in Chrome Manifest V3", () => {
-    expect(manifest.version).toBe("0.1.5");
+    expect(manifest.version).toBe("0.1.6");
     for (const size of [16, 32, 48, 128]) {
       expect(manifest.icons[String(size)]).toBe("icons/icon" + size + ".png");
     }

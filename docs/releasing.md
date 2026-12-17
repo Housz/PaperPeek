@@ -23,11 +23,11 @@ Never direct users to expired GitHub Actions artifacts or temporary chat attachm
 1. Read \`package.json\` version and compare it to \`public/manifest.json\`.
 2. Require \`docs/releases/vX.Y.Z.md\` with user-facing release notes.
 3. Verify that \`vX.Y.Z\` is **not already published**. Existing releases are never silently overwritten.
-4. Fresh GitHub Actions runner installs dependencies, runs \`npm run check\`, \`npm test\`, and \`npm run build\`.
+4. A fresh GitHub Actions runner runs `npm ci --legacy-peer-deps`, `npm run check`, `npm test`, and `npm run build`.
 5. Package the contents of \`dist/\` into a root-manifest ZIP, verify required files, generate SHA-256.
 6. Using GitHub Actions' built-in repository token with \`contents: write\`, create Git tag and **pre-release** with the ZIP and checksum assets.
-7. Independently verify that the public Release contains **both** the ZIP and `SHA256SUMS.txt`; publish a `paperpeek/release-assets` success status on the merged GitHub commit with the release URL.
-8. Check the status and Release assets before telling users the download is available. On a subsequent same-version main push, publishing is skipped but asset verification still runs.
+7. Download the published ZIP and `SHA256SUMS.txt` from the public Release, verify the checksum with `sha256sum -c`, inspect ZIP integrity and required Reader/KaTeX assets, then publish a `paperpeek/release-assets` success status on the newly released commit.
+8. Check the workflow result, commit status and downloadable Release assets before telling users the download is available. On a subsequent same-version main push, publishing is skipped but existing Release assets are downloaded and verified again; no new release status is written to the newer commit.
 
 The workflow uses no third-party release-publishing dependency and no model API keys. \`GITHUB_TOKEN\` is used only by GitHub Actions to publish the release.
 

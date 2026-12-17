@@ -1,4 +1,4 @@
-# Requirements / PRD — PaperPeek v0.1.5
+# Requirements / PRD — PaperPeek v0.1.6
 
 **Status:** accepted initial scope. **Owner:** repository maintainer. **Last updated:** 2026-11-02. Change with a PR when behavior changes.
 
@@ -50,7 +50,7 @@ How many pages in a typical discipline? Should digest be auto-generated on PDF l
 
 Time to initial paper decision; answer correctness audited against PDF; ratio of verified digest evidence; public PDF load success; Markdown reuse without edits. Do not report invented benchmark scores.
 
-## v0.1.5 acceptance additions
+## v0.1.6 acceptance additions
 
 - Current file:///...pdf is recognized; without file permission, show access instructions instead of silently failing; manual picker still works.
 - One-header source controls are always available: detect, upload, analyze and settings; no second document toolbar.
@@ -60,7 +60,7 @@ Time to initial paper decision; answer correctness audited against PDF; ratio of
 - Versioned six-preset scientific prompt library; concise Overview requires Chinese (English) first mention and evidence/claims distinction.
 - Do not claim authenticated/blob/POST-only sources or real publisher compatibility until manually verified.
 
-## v0.1.5 acceptance — tab-scoped continuity
+## v0.1.6 acceptance — tab-scoped continuity
 
 - Switching A → B → A restores A's PDF, overview, chat and unsent question draft without another PDF parse or API call.
 - Same PDF open in two different Chrome tabs produces two **independent** workspaces.
@@ -71,7 +71,7 @@ Time to initial paper decision; answer correctness audited against PDF; ratio of
 - Closing a tab deletes only that tab's cached research state; browser restart or extension reload clears ephemeral session state by design.
 - UI gear icon must be visually distinguishable from the OS light/dark appearance switch.
 
-## v0.1.5 acceptance — Issues #7 and #11
+## v0.1.6 acceptance — Issues #7 and #11
 
 - AI answers render Markdown headings, emphasis, lists, quotations, tables and code blocks as typeset content, rather than raw `##` and `**` syntax.
 - All LLM and PDF text remains untrusted. Raw HTML/JS from model responses must never become executable DOM; non-HTTP(S) links and auto-loaded external images are prohibited.
@@ -79,3 +79,20 @@ Time to initial paper decision; answer correctness audited against PDF; ratio of
 - Paper Card defaults to rendered preview and offers a raw-source toggle. Copy/download still exports the original deterministic `.md` with no HTML transformation.
 - Chrome toolbar/action and extension icons come from the approved Issue #11 transparent PNG files at 16, 32, 48 and 128 px. No substitute logo or unnecessary decorative UI.
 - CI/Release must verify the Manifest icon mappings and existence of all four PNG files in the ZIP before publication.
+
+
+## Issue #14 branch extension
+
+The owner subsequently authorized Reading Loop implementation: optional full-tab Reader, verified source navigation and return, explicit selection Ask/Translate in the existing Side Panel. This supersedes the original no-viewer boundary only for this development branch. No default MIME interception, persistent archive, OCR, backend, or release. See the issue and `reading-loop.md` for acceptance, including pending actual browser and human observations.
+
+## v0.1.6 acceptance — Issue #16 LaTeX rendering
+
+- All model-generated Markdown outputs (Side Panel chat, Reader local Ask/Translate, Overview fields, Paper Card preview) render common inline/display LaTeX through the same shared local renderer.
+- Support dollar and parenthesis inline delimiters, double-dollar and bracket display delimiters, common aligned/cases/matrix environments, and math/latex/tex fenced blocks.
+- Formulas in lists, tables and blockquotes preserve Markdown structure. Wide display equations scroll locally and never widen the Side Panel.
+- Currency and escaped dollar text do not trigger false formulas; ordinary code fences remain code.
+- Malformed/unsupported TeX cannot crash the message. Unsafe TeX HTML/URL commands remain inert.
+- Citation page hints never operate inside KaTeX HTML/MathML.
+- Original Markdown/LaTeX source, storage, copy and download remain unchanged by typesetting.
+- PDF source pages and selected PDF text are not re-typeset; original PDF rendering remains authoritative.
+- CSS/fonts are local in the Chrome package; no CDN or runtime network dependency.

@@ -1,3 +1,7 @@
+import { getReadingSession, sessionMatchesTab, sessionForTab, sessionForWorkspace, type ReadingSession, type ReadingSelection, type ReadingPosition, type PdfAnchor } from "./lib/reading-loop";
+import { openReader, selectionKey, loopMessage, type SelectionRequest } from "./lib/reader-bridge";
+import { loadReaderSettings, saveReaderSettings, type ReaderSettings } from "./lib/reader-settings";
+import { translationPrompt } from "./lib/translation";
 import type { ChatMessage, Digest, Paper, Provider } from "./types";
 import { DEFAULT_MODELS } from "./types";
 import { fetchPdf, parsePdf } from "./lib/document";
@@ -71,6 +75,16 @@ const settingsForm = byId<HTMLFormElement>("settingsForm");
 const testBtn = byId<HTMLButtonElement>("testBtn");
 const clearKeyBtn = byId<HTMLButtonElement>("clearKeyBtn");
 
+const openReaderBtn = byId<HTMLButtonElement>("openReaderBtn");
+const selectionDraft = byId("selectionDraft");
+const pendingSelection = byId("pendingSelection");
+let draftSelections: ReadingSelection[] = [];
+let readerSettings: ReaderSettings = { trigger: "direct", openMode: "new-tab", navOpen: false, navWidth: 260 };
+let activeReadingSession: ReadingSession | null = null;
+let visibleTabId: number | undefined;
+let visibleTabUrl = "";
+let handledSelection = '';
+const localPdfBytes = new Map<string, ArrayBuffer>();
 const workspaces = new TabWorkspaceManager();
 const pendingTabs = new Set<number>();
 let activeTabId: number | undefined;
@@ -112,6 +126,7 @@ function setBusy(value: boolean, tabId = activeTabId): void {
   if (tabId !== activeTabId) return;
   busy = value;
   analyzeBtn.disabled = value;
+  openReaderBtn.disabled = value;
   detectBtn.disabled = value;
   askBtn.disabled = value || !paper;
   askInput.disabled = value || !paper;
@@ -120,6 +135,7 @@ function setBusy(value: boolean, tabId = activeTabId): void {
   emptyAction.disabled = value;
   sourceChooseBtn.disabled = value;
   renderPaperState();
+  if (!value) void consumeReaderSelection();
 }
 function setView(view: string): void {
   currentView = view;
@@ -164,6 +180,8 @@ function currentWorkspaceSnapshot(): TabWorkspace | null {
     digest,
     conversation: conversation.map(message => ({ ...message })),
     draft: askInput.value,
+    selection: undefined,
+    selections: structuredClone(draftSelections),
     view: lastReadingView === "ask" || lastReadingView === "card"
       ? lastReadingView : "overview"
   };
@@ -174,7 +192,11 @@ function checkpointWorkspace(): void {
   if (restoringWorkspace || activeTabId === undefined) return;
   const snapshot = currentWorkspaceSnapshot();
   if (!snapshot) return;
-  void workspaces.save(snapshot).catch(() => {
+  void (async () => {
+    if (snapshot.tabId >= 1e12 && !(await sessionForWorkspace(snapshot.tabId))) return;
+    await workspaces.save(snapshot);
+    if (snapshot.tabId >= 1e12 && !(await sessionForWorkspace(snapshot.tabId))) await workspaces.close(snapshot.tabId);
+  })().catch(() => {
     if (activeTabId === snapshot.tabId)
       showStatus("临时会话保存失败。请复制重要结果，或关闭其他论文标签后重试。", true);
   });
@@ -191,6 +213,9 @@ function restoreWorkspace(state: TabWorkspace): void {
     digest = state.digest;
     conversation = state.conversation.map(item => ({ ...item }));
     askInput.value = state.draft;
+    draftSelections = paper ? paperCitations(state.selections || (state.selection ? [state.selection] : []), paper) : [];
+    renderSelectionDraft();
+    pendingSelection.hidden = true;
     cardText.value = paper && digest ? toMarkdown(paper, digest) : "";
     lastReadingView = state.view;
     renderSourceChooser();
@@ -211,6 +236,7 @@ function isCurrentPaper(tabId: number, paperId: string): boolean {
 async function updatePaperResult(
   tabId: number, paperId: string, update: (workspace: TabWorkspace) => void
 ): Promise<boolean> {
+  if (tabId >= 1e12 && !(await sessionForWorkspace(tabId))) return false;
   // The cache changes synchronously. Update the visible view BEFORE awaiting
   // storage: otherwise a tab-switch checkpoint could overwrite this new result.
   const pendingSave = workspaces.updatePaper(tabId, paperId, update);
@@ -286,8 +312,27 @@ function documentLabel(raw: string): string {
   } catch { return "当前 PDF"; }
 }
 
+function isVisibleReader(): boolean {
+  try {
+    const url = new URL(visibleTabUrl);
+    return url.href.split(/[?#]/)[0] === chrome.runtime.getURL('reader.html');
+  } catch { return false; }
+}
+
+function renderReaderEntry(hasPaper: boolean): void {
+  // The workspace retains the source URL even while its Reader is active.
+  // Inspect the actual visible tab URL, not workspace identity or tab ID alone:
+  // same-tab Back uses the same ID for the native/source page and the Reader.
+  const hidden = !hasPaper || currentView === 'settings' || isVisibleReader();
+  byId('readerEntryRow').hidden = hidden;
+  openReaderBtn.disabled = hidden || busy;
+  for (const id of ['openReaderHere', 'openReaderNew']) byId<HTMLButtonElement>(id).disabled = hidden || busy;
+  if (hidden) document.querySelectorAll<HTMLDetailsElement>('.reader-open-options').forEach(menu => { menu.open = false; });
+}
+
 function renderPaperState(): void {
   const hasPaper = !!paper || !!activePdfUrl;
+  renderReaderEntry(hasPaper);
   paperTitle.textContent = currentView === "settings" ? "模型与 API Key" :
     paper?.title || (activePdfUrl ? documentLabel(activePdfUrl) : "未选择论文");
   paperTitle.title = paperTitle.textContent || "";
@@ -300,7 +345,19 @@ function renderPaperState(): void {
     deepseek: "DeepSeek", openai: "OpenAI", gemini: "Gemini"
   };
   const label = providerNames[credentials.provider] + " · " + (credentials.model || "未选模型");
-  modelStatus.textContent = label;
+  modelStatus.textContent = credentials.model || "未选模型";
+  const providerMark = byId("providerMark");
+  providerMark.replaceChildren();
+  providerMark.dataset.provider = credentials.provider;
+  providerMark.title = providerNames[credentials.provider] || "AI";
+  if (['openai', 'deepseek', 'gemini'].includes(credentials.provider)) {
+    const logo = create('img');
+    logo.src = chrome.runtime.getURL(`provider-icons/${credentials.provider}.svg`);
+    logo.alt = providerNames[credentials.provider];
+    logo.width = 22; logo.height = 22;
+    logo.onerror = () => { providerMark.textContent = 'AI'; };
+    providerMark.append(logo);
+  } else providerMark.textContent = 'AI';
   modelStatus.title = "当前用于新请求的模型：" + label +
     (credentials.apiKey.trim() ? "" : "（尚未配置 API Key）");
   analyzeBtn.hidden = currentView === "settings" || !hasPaper;
@@ -316,6 +373,7 @@ function renderPaperState(): void {
 
 function resetPaper(): void {
   paper = null; digest = null; conversation = [];
+  draftSelections = []; renderSelectionDraft();
   cardSourceMode = false;
   cardText.value = "";
   askInput.value = "";
@@ -327,10 +385,17 @@ function resetPaper(): void {
 function makeCard(title: string, text: string | string[], lead = false): HTMLElement {
   const section = create("section", lead ? "digest-section lead" : "digest-section");
   section.append(create("h3", "", title));
-  if (typeof text === "string") section.append(create("p", "", text || "论文未提供足够信息。"));
-  else {
+  if (typeof text === "string") {
+    const content = create("div", "markdown-prose");
+    renderMarkdownInto(content, text || "论文未提供足够信息。");
+    section.append(content);
+  } else {
     const list = create("ul");
-    for (const item of text) list.append(create("li", "", item));
+    for (const item of text) {
+      const entry = create("li", "markdown-prose");
+      renderMarkdownInto(entry, item);
+      list.append(entry);
+    }
     section.append(list);
   }
   return section;
@@ -350,12 +415,14 @@ function renderOverview(): void {
   const list = create("ul");
   for (const finding of digest.findings) {
     const item = create("li");
-    item.append(create("span", "", finding.text));
+    const findingText = create("div", "markdown-prose");
+    renderMarkdownInto(findingText, finding.text);
+    item.append(findingText);
     if (finding.verified && finding.page) {
       const page = finding.page;
       const badge = create("button", "page-link", "PDF p." + page + " ↗");
       badge.type = "button";
-      badge.addEventListener("click", () => void navigateToPage(page));
+      badge.addEventListener("click", () => void navigateToPage(page, finding.quote));
       item.append(badge);
     } else {
       item.append(create("small", "unverified", "原文位置未验证"));
@@ -383,13 +450,18 @@ function renderChat(): void {
     if (message.role === "assistant") {
       body.classList.add("markdown-prose");
       renderMarkdownInto(body, message.text);
-      if (paper?.sourceUrl)
+      if (paper)
         attachPdfPageHints(body, paper.totalPages, page => void navigateToPage(page));
     } else {
-      // User input remains literal text; never interpret user-authored HTML.
-      body.textContent = message.text;
+      // Use the same safe Markdown/math renderer for user-authored equations;
+      // raw HTML remains escaped and unsafe links remain rejected.
+      body.classList.add("markdown-prose");
+      renderMarkdownInto(body, message.text);
     }
     bubble.append(body);
+    for (const citation of message.citations || []) {
+      bubble.append(citationCard(citation));
+    }
     chatHistory.append(bubble);
   }
   chatHistory.scrollTop = chatHistory.scrollHeight;
@@ -409,13 +481,8 @@ function renderCard(): void {
   cardModeBtn.textContent = cardSourceMode ? "显示预览" : "查看源码";
   cardModeBtn.setAttribute("aria-pressed", String(cardSourceMode));
 }
-async function navigateToPage(page: number): Promise<void> {
-  if (!paper?.sourceUrl || activeTabId === undefined) {
-    showStatus("本地导入的 PDF 暂不支持自动跳转，请在原阅读器中定位。", true);
-    return;
-  }
-  try { await chrome.tabs.update(activeTabId, { url: sourcePageUrl(paper.sourceUrl, page) }); }
-  catch { showStatus("无法自动跳转 PDF；可手动查看第 " + page + " 页。", true); }
+async function navigateToPage(page: number, quote?: string): Promise<void> {
+  await readInPaperPeek(page, quote);
 }
 function tabIdentity(raw?: string): string {
   if (!raw) return "";
@@ -456,8 +523,16 @@ async function refreshActiveTab(thorough = false, rescan = false): Promise<void>
   const generation = ++scanGeneration;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (generation !== scanGeneration) return;
-  const url = tabIdentity(tab?.url);
-  const id = tab?.id;
+  let related = tab?.id !== undefined ? await sessionForTab(tab.id) : null;
+  if (related && tab?.id !== undefined && !sessionMatchesTab(related, tab.id, tab?.url || '')) {
+    await loopMessage({ type: 'reader-detach', tabId: tab.id }); related = null;
+  }
+  if (generation !== scanGeneration) return;
+  activeReadingSession = related;
+  visibleTabId = tab?.id;
+  visibleTabUrl = tab?.url || "";
+  const url = related ? related.sourceTabUrl : tabIdentity(tab?.url);
+  const id = related ? related.workspaceTabId : tab?.id;
   const changed = id !== activeTabId || url !== tabUrl;
 
   if (changed) {
@@ -495,6 +570,9 @@ async function refreshActiveTab(thorough = false, rescan = false): Promise<void>
     }
   }
 
+  // Source/Reader switches can share the exact same workspace: refresh view-only controls too.
+  renderPaperState();
+  if (related) { await consumeReaderSelection(); return; }
   const stillCurrent = () =>
     generation === scanGeneration && activeTabId === id && tabUrl === url;
   const allowed = await fileAccessAllowed();
@@ -621,11 +699,14 @@ async function acceptParsedPaper(
   target.digest = null;
   target.conversation = [];
   target.draft = "";
+  target.selection = undefined;
+  target.selections = [];
   target.view = "overview";
   const pendingSave = workspaces.save(target);
   if (activeTabId === tabId && (expectedSource === null || activePdfUrl === expectedSource)) {
     activePdfUrl = expectedSource;
     paper = loaded;
+    draftSelections = []; renderSelectionDraft();
     digest = null;
     conversation = [];
     askInput.value = "";
@@ -672,7 +753,7 @@ async function analyzeCurrent(): Promise<void> {
     if (!target || target.selectedPdfUrl !== source) return;
     if (activeTabId === tabId) showStatus("正在提取 PDF 正文……");
     const bytes = await fetchPdf(source);
-    loaded = await parsePdf(bytes, source);
+    loaded = await parsePdf(bytes.slice(0), source);
     if (!(await acceptParsedPaper(tabId, loaded, source))) loaded = null;
   } catch (error) {
     if (activeTabId === tabId)
@@ -690,7 +771,12 @@ async function openLocal(file: File): Promise<void> {
   setBusy(true, tabId);
   if (activeTabId === tabId) showStatus("正在读取本地 PDF……");
   try {
-    loaded = await parsePdf(await file.arrayBuffer(), null);
+    const bytes = await file.arrayBuffer();
+    loaded = await parsePdf(bytes.slice(0), null);
+    if (loaded.documentId) {
+      localPdfBytes.set(loaded.documentId, bytes);
+      while (localPdfBytes.size > 3) localPdfBytes.delete(localPdfBytes.keys().next().value!);
+    }
     if (!loaded.title || loaded.title === "Untitled paper")
       loaded.title = file.name.replace(/\.pdf$/i, "");
     if (!(await acceptParsedPaper(tabId, loaded, null))) loaded = null;
@@ -703,32 +789,61 @@ async function openLocal(file: File): Promise<void> {
   if (loaded) await summarizePaper(tabId, loaded);
 }
 
+/** Stored references are scoped and bounded again before sending or restoring. */
+function paperCitations(items: ReadingSelection[] | undefined, target: Paper): ReadingSelection[] {
+  if (!Array.isArray(items)) return [];
+  let chars = 0;
+  return items.filter(item => {
+    if (!item || item.documentId !== target.documentId || item.anchor?.documentId !== target.documentId ||
+        typeof item.text !== 'string' || !item.text.trim() || item.text.length > 6000 ||
+        !Number.isSafeInteger(item.pageStart) || !Number.isSafeInteger(item.pageEnd) ||
+        item.pageStart < 1 || item.pageEnd < item.pageStart || item.pageEnd > target.totalPages) return false;
+    chars += item.text.length;
+    return chars <= 24000;
+  }).slice(0, 8);
+}
+
 async function ask(question: string): Promise<void> {
   if (!paper || busy || activeTabId === undefined) {
     showStatus("请先分析或加载当前论文。", true);
     return;
   }
+  if (!credentials.apiKey.trim()) { setView('settings'); showStatus('请先配置当前服务商的 API Key。'); return; }
   const tabId = activeTabId;
   const targetPaper = paper;
-  const history = conversation.slice(-6);
-  conversation.push({ role: "user", text: question });
+  askInput.value = '';
+  const history = conversation.slice(-6).map(message => ({ ...message,
+    text: message.text + paperCitations(message.citations, targetPaper).map(c => `\n[PDF p.${c.pageStart}] ${c.text}`).join('') }));
+  const selected = paperCitations(draftSelections, targetPaper);
+  const prompt = selected.map(c =>
+    `\n<selected-passage-untrusted page="${c.pageStart}">\n${JSON.stringify(c.text)}\n</selected-passage-untrusted>`).join('') + "\n" + askPrompt(targetPaper, question, history);
+  conversation.push({ role: "user", text: question, citations: structuredClone(selected) });
+  draftSelections = [];
+  renderSelectionDraft();
   checkpointWorkspace();
   renderChat();
   setView("ask");
   setBusy(true, tabId);
   showStatus("正在基于当前论文回答……");
   try {
-    const request = currentRequest(askPrompt(targetPaper, question, history));
+    const request = currentRequest(prompt);
     const answer = await generateText(request);
     const updated = await updatePaperResult(tabId, targetPaper.id, ws => {
       ws.conversation.push({ role: "assistant", text: answer });
     });
     if (updated && isCurrentPaper(tabId, targetPaper.id)) showStatus("");
   } catch (error) {
-    if (isCurrentPaper(tabId, targetPaper.id))
-      showStatus(error instanceof Error ? error.message : "提问失败。", true);
+    if (isCurrentPaper(tabId, targetPaper.id)) {
+      if (!askInput.value) { askInput.value = question; draftSelections = structuredClone(selected); renderSelectionDraft(); checkpointWorkspace(); }
+      showStatus((error instanceof Error ? error.message : "提问失败。") + ' 问题与引用已保留，可再次发送。', true);
+    } else {
+      await workspaces.updatePaper(tabId, targetPaper.id, ws => {
+        if (!ws.draft) { ws.draft = question; if (!ws.selections?.length) ws.selections = structuredClone(selected); }
+      });
+    }
   } finally {
     setBusy(false, tabId);
+    void consumeReaderSelection();
   }
 }
 
@@ -903,7 +1018,6 @@ askForm.addEventListener("submit", event => {
   event.preventDefault();
   const question = askInput.value.trim();
   if (!question) return;
-  askInput.value = "";
   void ask(question);
 });
 askInput.addEventListener("keydown", event => {
@@ -996,14 +1110,22 @@ byId("downloadBtn").addEventListener("click", () => {
 });
 chrome.tabs.onActivated.addListener(() => void refreshActiveTab());
 chrome.tabs.onUpdated.addListener((tabId, info) => {
-  if (tabId !== activeTabId) return;
+  if (tabId !== visibleTabId) return;
   if (info.url) void refreshActiveTab();
   else if (info.status === "complete") void refreshActiveTab(false, true);
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "session" && changes["paperpeek.selection"]) void acceptSelection();
+  if (area === "session" && activeReadingSession && changes[selectionKey(activeReadingSession.sessionId)]) void consumeReaderSelection();
 });
 chrome.tabs.onRemoved.addListener(tabId => {
+  if (activeReadingSession && (tabId === activeReadingSession.sourceTabId || tabId === activeReadingSession.readerTabId)) {
+    const owner = activeReadingSession.workspaceTabId;
+    void loopMessage<{ deleteWorkspaceTabId?: number }>({ type: 'reader-detach', tabId }).then(async result => {
+      if (!(await sessionForWorkspace(owner))) { pendingTabs.delete(owner); await workspaces.close(owner); }
+      await refreshActiveTab();
+    }); return;
+  }
   pendingTabs.delete(tabId);
   void workspaces.close(tabId).catch(() => undefined);
   if (activeTabId === tabId) {
@@ -1025,6 +1147,11 @@ async function init(): Promise<void> {
   try {
     credentials = await loadCredentials();
     applyCredentials(credentials);
+    try {
+      readerSettings = await loadReaderSettings();
+      byId<HTMLSelectElement>('readerTrigger').value = readerSettings.trigger;
+      byId<HTMLSelectElement>('readerOpenMode').value = readerSettings.openMode;
+    } catch { /* Defaults remain available if settings cannot be read. */ }
     await refreshActiveTab(false, true);
     await acceptSelection();
   } catch {
@@ -1035,4 +1162,151 @@ async function init(): Promise<void> {
   // The last reading destination is scoped to the restored tab.
   setView(lastReadingView);
 }
+async function readInPaperPeek(page?: number, quote?: string, position?: ReadingPosition, mode = readerSettings.openMode, sourceAnchor?: Omit<PdfAnchor, 'sessionId' | 'documentId'>): Promise<void> {
+  if (busy || activeTabId === undefined || visibleTabId === undefined) return;
+  const origin = activeTabId;
+  document.querySelectorAll<HTMLDetailsElement>('.reader-open-options').forEach(menu => { menu.open = false; });
+  try {
+    if (!paper) {
+      if (!activePdfUrl) throw new Error('请先选择 PDF 或本地文件。');
+      const source = activePdfUrl;
+      if (!(await requestHostAccess(source))) throw new Error('需要授权此 PDF 网站。');
+      setBusy(true, origin);
+      const bytes = await fetchPdf(source);
+      const loaded = await parsePdf(bytes.slice(0), source);
+      if (!(await acceptParsedPaper(origin, loaded, source))) return;
+
+      if (activeTabId !== origin) return;
+    }
+    if (!paper?.documentId) throw new Error('此旧会话尚无内容指纹，请重新加载 PDF 后开启阅读器。');
+    const snapshot = currentWorkspaceSnapshot();
+    if (snapshot) await workspaces.save(snapshot);
+    const target = paper;
+    const session = await openReader(origin, target.documentId!, target.sourceUrl, tabUrl,
+      activeReadingSession?.sourceTabId ?? visibleTabId,
+      sourceAnchor || (page === undefined ? undefined : { pageNumber: page, exactQuote: quote, verification: quote ? 'quote-verified' : 'model-hint' }), position, mode);
+    // The background copied the checkpoint before opening/activating the Reader.
+    // Never overwrite it with a stale pre-navigation snapshot.
+    if (activeTabId === origin) { activeTabId = session.workspaceTabId; activeReadingSession = session; }
+    await refreshActiveTab();
+  } catch (error) {
+    showStatus(error instanceof Error ? error.message : '阅读器打开失败。原网页和分析已保留。', true);
+  } finally { setBusy(false, origin); }
+}
+
+function citationCard(selected: ReadingSelection, removable = false): HTMLElement {
+  const card = create('section', 'citation-card');
+  card.append(create('span', 'citation-title', `${paper?.title || '当前论文'} · PDF 第 ${selected.pageStart}${selected.pageEnd === selected.pageStart ? '' : '–' + selected.pageEnd} 页`),
+    create('blockquote', '', selected.text));
+  const back = create('button', 'button button-secondary', '返回原文');
+  back.type = 'button';
+  back.onclick = () => {
+    if (selected.documentId !== paper?.documentId) { showStatus('请先打开此引用对应的 PDF。原文摘录已保留。', true); return; }
+    const { pageNumber, exactQuote, prefix, suffix, verification } = selected.anchor;
+    void readInPaperPeek(undefined, undefined, undefined, readerSettings.openMode, { pageNumber, exactQuote, prefix, suffix, verification });
+  };
+  card.append(back);
+  if (selected.position) {
+    const position = create('button', 'button button-ghost', '返回阅读位置');
+    position.type = 'button';
+    position.onclick = () => {
+      if (selected.documentId !== paper?.documentId) { showStatus('请先打开此引用对应的 PDF。', true); return; }
+      void readInPaperPeek(undefined, undefined, selected.position);
+    };
+    card.append(position);
+  }
+  if (removable) {
+    const remove = create('button', 'button button-ghost', '移除引用');
+    remove.type = 'button';
+    remove.onclick = () => { draftSelections = draftSelections.filter(item => item !== selected); renderSelectionDraft(); checkpointWorkspace(); void consumeReaderSelection(); };
+    card.append(remove);
+  }
+  return card;
+}
+
+function renderSelectionDraft(): void {
+  selectionDraft.replaceChildren();
+  selectionDraft.hidden = !draftSelections.length;
+  for (const selected of draftSelections) selectionDraft.append(citationCard(selected, true));
+}
+
+function sameCitation(a: ReadingSelection, b: ReadingSelection): boolean {
+  return a.documentId === b.documentId && a.pageStart === b.pageStart && a.pageEnd === b.pageEnd && a.text === b.text &&
+    a.anchor.pageNumber === b.anchor.pageNumber && a.anchor.exactQuote === b.anchor.exactQuote &&
+    a.anchor.prefix === b.anchor.prefix && a.anchor.suffix === b.anchor.suffix && a.anchor.verification === b.anchor.verification;
+}
+
+async function consumeReaderSelection(): Promise<void> {
+  if (!activeReadingSession || !paper || activeTabId === undefined) return;
+  const session = activeReadingSession;
+  const owner = activeTabId, target = paper;
+  const request = (await chrome.storage.session.get(selectionKey(session.sessionId)))[selectionKey(session.sessionId)] as SelectionRequest | undefined;
+  if (!request || request.requestId === handledSelection || activeReadingSession?.sessionId !== session.sessionId ||
+      !paperCitations([request.selection], target).length) return;
+  if (busy) { showStatus('引用已保留，当前请求完成后加入草稿。'); return; }
+  const duplicate = draftSelections.some(s => sameCitation(s, request.selection));
+  if (!duplicate && (draftSelections.length >= 8 || draftSelections.reduce((n, s) => n + s.text.length, 0) + request.selection.text.length > 24000)) {
+    showStatus('草稿最多包含 8 处引用 / 24000 字符。请先发送或移除部分引用，再重试。', true);
+    return;
+  }
+  const claim = await loopMessage<{ consumed: boolean }>({ type: 'reader-consume', sessionId: session.sessionId, requestId: request.requestId });
+  if (!claim.consumed) return;
+  if (activeReadingSession?.sessionId !== session.sessionId || !isCurrentPaper(owner, target.id)) {
+    await workspaces.updatePaper(owner, target.id, ws => {
+      const refs = ws.selections || (ws.selection ? [ws.selection] : []);
+      if (!refs.some(item => sameCitation(item, request.selection))) refs.push(request.selection);
+      ws.selections = refs; ws.selection = undefined; ws.view = 'ask';
+    });
+    return;
+  }
+  handledSelection = request.requestId;
+  pendingSelection.hidden = true;
+  if (!duplicate) draftSelections.push(request.selection);
+  renderSelectionDraft(); setView('ask'); checkpointWorkspace();
+  if (request.action === 'translate') await translateSelection(request.selection);
+  else { showStatus('引用已加入草稿；原问题已保留，确认后发送。'); askInput.focus(); }
+}
+
+async function translateSelection(selection: ReadingSelection): Promise<void> {
+  if (!paper || activeTabId === undefined) return;
+  if (!credentials.apiKey.trim()) { setView('settings'); showStatus('请先配置服务商，再在原文点击“译”。选区已保留。'); return; }
+  const target = paper, owner = activeTabId;
+  conversation.push({ role: 'user', text: `翻译此选区。`, citations: [structuredClone(selection)] });
+  checkpointWorkspace(); renderChat(); setBusy(true, owner); showStatus('正在翻译选区……');
+  try {
+    const answer = await generateText(currentRequest(translationPrompt(target, selection)));
+    await updatePaperResult(owner, target.id, ws => { ws.conversation.push({ role: 'assistant', text: answer }); });
+    if (isCurrentPaper(owner, target.id)) showStatus('译文已保留，可继续追问或返回原文。');
+  } catch (error) {
+    if (isCurrentPaper(owner, target.id)) showStatus(error instanceof Error ? error.message : '翻译失败，可重试。', true);
+  } finally { setBusy(false, owner); }
+}
+
+// Raw local PDF bytes exist only while this panel remains alive, never in storage.
+chrome.runtime.onMessage?.addListener((message, sender, respond) => {
+  if (message?.type !== 'reader-bytes' || sender.id !== chrome.runtime.id ||
+      !sender.url?.startsWith(chrome.runtime.getURL('reader.html'))) return;
+  void getReadingSession(message.sessionId).then(session => {
+    if (!session || session.documentId !== message.documentId || session.readerTabId !== sender.tab?.id) { respond({}); return; }
+    const bytes = localPdfBytes.get(session.documentId);
+    if (!bytes) { respond({}); return; }
+    let binary = ''; const view = new Uint8Array(bytes);
+    for (let i = 0; i < view.length; i += 8192) binary += String.fromCharCode(...view.subarray(i, i + 8192));
+    respond({ base64: btoa(binary) });
+  }).catch(() => respond({}));
+  return true;
+});
+
+openReaderBtn.addEventListener("click", () => void readInPaperPeek());
+byId('openReaderHere').addEventListener('click', () => void readInPaperPeek(undefined, undefined, undefined, 'current-tab'));
+byId('openReaderNew').addEventListener('click', () => void readInPaperPeek(undefined, undefined, undefined, 'new-tab'));
+byId('readerSettingsForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const trigger = byId<HTMLSelectElement>('readerTrigger').value as ReaderSettings['trigger'];
+  const openMode = byId<HTMLSelectElement>('readerOpenMode').value as ReaderSettings['openMode'];
+  void saveReaderSettings({ trigger, openMode }).then(() => {
+    readerSettings = { ...readerSettings, trigger, openMode };
+    showStatus('阅读设置已保存。');
+  }).catch(() => showStatus('阅读设置保存失败，请重试。', true));
+});
 void init();

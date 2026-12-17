@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   attachPdfPageHints, markdownToSafeHtml, renderMarkdownInto
 } from "../src/lib/markdown-view";
-
 describe("safe scientific Markdown presentation (issue #7)", () => {
   it("renders headings, emphasis, lists, tables and fenced code", () => {
     const container = document.createElement("div");
@@ -19,7 +18,6 @@ describe("safe scientific Markdown presentation (issue #7)", () => {
     expect(container.textContent).not.toContain("## 研究结论");
     expect(container.textContent).not.toContain("**重要结果**");
   });
-
   it("blocks HTML injection, unsafe URLs and automatic remote images", () => {
     const container = document.createElement("div");
     renderMarkdownInto(container,
@@ -37,11 +35,9 @@ describe("safe scientific Markdown presentation (issue #7)", () => {
     expect(safe?.getAttribute("target")).toBe("_blank");
     expect(container.textContent).toContain('<script>alert("xss")</script>');
   });
-
   it("limits untrusted Markdown input", () => {
     expect(markdownToSafeHtml("a".repeat(120_100)).length).toBeLessThan(120_100);
   });
-
   it("makes bounded PDF page hints clickable without losing Markdown formatting", () => {
     const target = document.createElement("div");
     renderMarkdownInto(target, "## 结果\n\n**显著改善** [PDF p.3]，参考 [PDF p.88]。");
@@ -55,7 +51,6 @@ describe("safe scientific Markdown presentation (issue #7)", () => {
     expect(target.textContent).toContain("[PDF p.88]");
     expect(target.querySelector("strong")?.textContent).toBe("显著改善");
   });
-
   it("does not change citations in code or external links", () => {
     const target = document.createElement("div");
     const tick = String.fromCharCode(96);
@@ -64,5 +59,92 @@ describe("safe scientific Markdown presentation (issue #7)", () => {
     expect(target.querySelector("code")?.textContent).toBe("[PDF p.2]");
     expect(target.querySelectorAll("button.page-link")).toHaveLength(1);
     expect(target.querySelector("a")?.textContent).toBe("Read");
+  });
+  it("renders inline and display formulas in dollar and LaTeX bracket syntax", () => {
+    const target = document.createElement("div");
+    const source = String.raw`The energy is $E=mc^2$ and \(a^2+b^2=c^2\).
+$$
+\frac{1}{n}\sum_{i=1}^{n}x_i
+$$
+\[
+\int_0^1 f(x)\,dx
+\]`;
+    renderMarkdownInto(target, source);
+    expect(target.querySelectorAll(".katex")).toHaveLength(4);
+    expect(target.querySelectorAll(".katex-display")).toHaveLength(2);
+    expect(target.querySelector('annotation[encoding="application/x-tex"]')?.textContent)
+      .toContain("E=mc^2");
+    expect(target.textContent).not.toContain("$$");
+  });
+  it("renders aligned, cases and LaTeX/TeX math fences", () => {
+    const target = document.createElement("div");
+    const source = String.raw`$$
+\begin{aligned}
+f(x) &= x^2 + 1 \\
+g(x) &= \frac{1}{x}
+\end{aligned}
+$$
+~~~latex
+\begin{cases}
+-x, & x < 0 \\
+x, & x \ge 0
+\end{cases}
+~~~
+~~~math
+\begin{bmatrix} a & b \\ c & d \end{bmatrix}
+~~~
+
+\begin{equation}
+E=mc^2
+\end{equation}`;
+    renderMarkdownInto(target, source);
+    expect(target.querySelectorAll(".katex-display")).toHaveLength(4);
+    expect(target.querySelectorAll(".katex")).toHaveLength(4);
+    expect(target.querySelector("pre")).toBeNull();
+    expect(target.querySelector(".katex-display")).not.toBeNull();
+  });
+  it("supports equations inside lists and tables without changing Markdown structure", () => {
+    const target = document.createElement("div");
+    const source = String.raw`| Method | Equation |
+|---|---|
+| Proposed | $E=mc^2$ |
+- Objective: $\min_x f(x)$
+- Constraint: \(g(x)\leq 0\)`;
+    renderMarkdownInto(target, source);
+    expect(target.querySelector("table")).not.toBeNull();
+    expect(target.querySelectorAll("li")).toHaveLength(2);
+    expect(target.querySelectorAll(".katex")).toHaveLength(3);
+  });
+  it("does not misread currency or formula-looking text inside code fences", () => {
+    const target = document.createElement("div");
+    const source = String.raw`The plan costs $5 and $10 per month.
+~~~text
+$E=mc^2$
+\[
+x^2
+\]
+~~~`;
+    renderMarkdownInto(target, source);
+    expect(target.querySelectorAll(".katex")).toHaveLength(0);
+    expect(target.querySelector("pre code")?.textContent).toContain("$E=mc^2$");
+    expect(target.textContent).toContain("$5 and $10");
+  });
+  it("renders invalid TeX as a visible fallback and keeps untrusted TeX commands inert", () => {
+    const target = document.createElement("div");
+    renderMarkdownInto(target,
+      String.raw`Invalid: $\notARealCommand{x}$
+Unsafe: $\href{javascript:alert(1)}{click}$`);
+    expect(target.textContent).toContain("notARealCommand");
+    expect(target.querySelector("a")).toBeNull();
+    expect(target.querySelector("script, iframe, img, svg")).toBeNull();
+  });
+  it("never turns PDF page-like text inside a rendered formula into a navigation button", () => {
+    const target = document.createElement("div");
+    renderMarkdownInto(target, String.raw`\(\text{[PDF p.2]}\) and [PDF p.3]`);
+    const navigate = vi.fn();
+    attachPdfPageHints(target, 5, navigate);
+    expect(target.querySelectorAll("button.page-link")).toHaveLength(1);
+    target.querySelector<HTMLButtonElement>("button.page-link")?.click();
+    expect(navigate).toHaveBeenCalledWith(3);
   });
 });

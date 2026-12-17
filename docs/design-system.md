@@ -96,3 +96,7 @@ The Side Panel may be only 280–360px wide. Model label uses ellipsis (`text-ov
 ## v0.1.5 Markdown prose styles
 
 `.markdown-prose` is an editorial content style shared by assistant replies and the Paper Card preview. H1/H2/H3 sizes are 18/16/14px or more restrained in Paper Card, with 1.75 line-height and slim vertical rhythm. Code blocks have quiet neutral background and horizontal overflow; tables scroll horizontally on narrow Side Panels rather than widening the whole panel. Untrusted Markdown is rendered with HTML disabled; the renderer disallows unsafe links and remote images. Avoid oversized boxes, bright colors or extra navigation bars. The raw Markdown textarea remains available behind the single view/source toggle.
+
+## v0.1.6 mathematical typography
+
+AI-generated equations use locally bundled KaTeX. Inline formulas follow the surrounding text baseline; display formulas are centered and vertically separated without introducing a card or colored callout. Long formulas use a **local horizontal scroll region** inside the message/overview/card/Reader discussion, never expanding the overall Side Panel width or PDF page container. Use the same KaTeX CSS/fonts in the Reader. Unsupported TeX stays visible with an unobtrusive error fallback; do not hide formula source silently.

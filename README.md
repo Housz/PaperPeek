@@ -4,12 +4,19 @@
 
 PaperPeek 是一个面向科研人员的 Chrome 侧边栏扩展，帮助理解**当前的一篇 PDF 论文**，快速判断研究价值、向论文提问，并导出便于回顾与 AI 再利用的简短 Markdown 论文卡片。
 
-> Status: **v0.1.5 experimental MVP**. Public arXiv PDFs are the primary test target. Not a PDF replacement, citation manager, archive or multi-paper knowledge base.
+> Status: **v0.1.6 experimental MVP**. Public arXiv PDFs are the primary test target. Not a PDF replacement, citation manager, archive or multi-paper knowledge base.
 
-## Current features (v0.1.5)
+## Reading Loop（Issue #14 / #15）
 
-- **Markdown 正常排版（修复 #7）**：AI 解读中的标题、粗体、列表、表格与代码块会正确渲染。Paper Card 默认预览，仍可查看/复制/保存原始 Markdown。
+v0.1.6 includes the opt-in **PaperPeek Reader**: a controllable PDF.js reading surface with page navigation, search, zoom, outline, text selection, evidence anchors, return-to-reading-position, local Ask/Translate discussions and Cite-to-main-draft. The original webpage/native PDF workflow remains available; PaperPeek does not silently take over every PDF. Reader/source tabs share an explicit reading session, while independently opened same-URL tabs remain isolated. See [Reading Loop design](docs/reading-loop.md), [reading experience](docs/reading-experience.md), and [verification](docs/verification.md).
+
+Developer install: `npm ci` → `npm run check && npm test && npm run build`, then load `dist/` in a separate Chrome test profile.
+
+## Current features (v0.1.6)
+
+- **Markdown 与公式排版（修复 #7 / #16）**：AI 解读、Reader 局部问答/翻译、论文概览和 Paper Card 支持标题、粗体、列表、表格、代码及常见 LaTeX 公式；仍可查看/复制/保存原始 Markdown。
 - **正式浏览器图标（完成 #11）**：使用用户已提供的侧眼纸张角色 PNG，包含 16/32/48/128px 透明图标，支持 Chrome 工具栏和扩展管理页。
+- **本地公式渲染（#16）**：KaTeX JS/CSS/字体全部随扩展打包，不使用 CDN；超宽公式在内容区内横向滚动。
 
 - **当前 AI 模型状态**：顶栏显示所选服务商及实际用于新请求的模型 ID（窄屏悬停查看完整 ID）
 
@@ -24,7 +31,7 @@ PaperPeek 是一个面向科研人员的 Chrome 侧边栏扩展，帮助理解**
 
 **Session note:** 标签页关闭前，已完成的分析会保留在当前 Chrome 会话内。浏览器重启、扩展重新加载或更新会清除 `chrome.storage.session`；本功能不是永久文献归档。
 
-**Known limitations:** 对登录/POST/blob 等来源无法保证直接获取；只支持有可提取文本的 PDF；双栏和公式提取可能混乱；文本输入截断上限 125,000 字符；普通问答中的页码是模型建议、**尚未做引文校验**；原生 PDF Viewer 无法由扩展精确高亮；不支持图表框选、OCR、多论文和知识库同步。API 可用性取决于用户密钥、所选模型和供应商政策。
+**Known limitations:** 对登录/POST/blob 等来源无法保证直接获取；只支持有可提取文本的 PDF；双栏和 PDF 原文公式提取可能混乱；KaTeX 覆盖常见 LaTeX，但不保证支持所有自定义宏或专业宏包；文本输入截断上限 125,000 字符；普通问答中的页码是模型建议、**尚未做引文校验**；原生 PDF Viewer 无法由扩展精确高亮；不支持图表框选、OCR、多论文和知识库同步。API 可用性取决于用户密钥、所选模型和供应商政策。
 
 ## 下载与安装（GitHub Releases）
 
@@ -102,3 +109,7 @@ See [Security](docs/security.md) for threat model and disclosure procedure.
 ## Contributing
 
 请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)、[AGENTS.md](AGENTS.md) 和 [技术架构](docs/architecture.md)。本仓库没有在本版本中声明开源许可证；提交外部贡献前应先确认许可策略。
+
+## Issue #15 Reading Experience（v0.1.6）
+
+Reader selections support local Ask/Translate and Cite-to-main-draft. Local discussions can be reopened from marked text or the directly accessible left navigation; intentionally saved records remain in this browser profile. Main paper analysis/chat remains transient. Translate is transient unless saved or followed by a question. Settings provides direct/Alt/Ctrl menu activation and current/new-tab Reader opening; native PDF + Side Panel analysis remains available. See [interaction and privacy details](docs/reading-experience.md), [ADR](docs/decisions/0003-local-reading-discussions.md), and [verification](docs/verification.md).
