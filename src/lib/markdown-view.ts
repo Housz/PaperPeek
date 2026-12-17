@@ -1,4 +1,6 @@
 import MarkdownIt from "markdown-it";
+import { katex } from "@mdit/plugin-katex";
+import "katex/dist/katex.min.css";
 
 /**
  * AI output, PDF excerpts and Markdown card titles are untrusted data.
@@ -12,6 +14,20 @@ const renderer = new MarkdownIt({
   linkify: false,
   breaks: true,
   typographer: false
+}).use(katex, {
+  // Support the common LLM/LaTeX forms: $...$, $...$, \\(...\\), \\[...\\].
+  // Dollar parsing follows word-boundary rules, so ordinary currency prose is
+  // not accidentally swallowed as a formula.
+  delimiters: "all",
+  mathFence: true,
+  allowInlineWithSpace: false,
+  throwOnError: false,
+  trust: false,
+  strict: "ignore",
+  maxExpand: 500,
+  maxSize: 20,
+  output: "htmlAndMathml",
+  logger: () => "ignore"
 });
 // Keep image parsing so its nested link cannot become a clickable tracking URL.
 // Render only escaped alternative text; never create an image or network request.
@@ -28,9 +44,36 @@ renderer.renderer.rules.link_open = (tokens, index, options, env, self) => {
 
 export const MAX_MARKDOWN_LENGTH = 120_000;
 
+/**
+ * Treat explicit ```latex / ```tex fences as display math. Keep ordinary
+ * code fences untouched and only inspect fence headers, never their content.
+ * Users who need literal LaTeX source can use a ```text fence instead.
+ */
+function normalizeMathFences(source: string): string {
+  const lines = source.split(/\\r?\\n/);
+  let activeFence: { marker: "`" | "~"; length: number } | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (activeFence) {
+      const close = new RegExp("^\\\\s*" + (activeFence.marker === "`" ? "`" : "~") +
+        "{" + activeFence.length + ",}\\\\s*$");
+      if (close.test(line)) activeFence = null;
+      continue;
+    }
+    const opening = line.match(/^(\\s*)(`{3,}|~{3,})([^\\s`~]*)(.*)$/);
+    if (!opening) continue;
+    const [, indent, fence, language, rest] = opening;
+    activeFence = { marker: fence[0] as "`" | "~", length: fence.length };
+    if (/^(?:latex|tex)$/i.test(language)) {
+      lines[i] = indent + fence + "math" + rest;
+    }
+  }
+  return lines.join("\\n");
+}
+
 export function markdownToSafeHtml(source: string): string {
   const bounded = source.slice(0, MAX_MARKDOWN_LENGTH);
-  return renderer.render(bounded);
+  return renderer.render(normalizeMathFences(bounded));
 }
 
 /** Insert parser-produced markup, never model/PDF-authored HTML. */
@@ -60,7 +103,7 @@ export function attachPdfPageHints(
   while ((node = walker.nextNode())) {
     const text = node as Text;
     if (!/\[PDF p\.\d+\]/.test(text.data)) continue;
-    if (text.parentElement?.closest("a, code, pre, button")) continue;
+    if (text.parentElement?.closest("a, code, pre, button, .katex, .katex-display, math, annotation")) continue;
     matches.push(text);
   }
   for (const text of matches) {
