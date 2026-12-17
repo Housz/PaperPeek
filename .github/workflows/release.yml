@@ -77,6 +77,8 @@ jobs:
           test -s dist/manifest.json
           test -s dist/sidepanel.html
           test -s dist/assets/background.js
+          grep -R -q 'katex' dist/assets --include='*.css'
+          find dist -type f -name '*.woff2' -print -quit | grep -q .
           for size in 16 32 48 128; do
             test -s "dist/icons/icon${size}.png"
           done
@@ -85,6 +87,65 @@ jobs:
           (cd dist && zip -q -r "$GITHUB_WORKSPACE/$ZIP_NAME" .)
           unzip -Z1 "$ZIP_NAME" | grep -qx 'manifest.json'
           unzip -Z1 "$ZIP_NAME" | grep -qx 'sidepanel.html'
+          unzip -Z1 "$ZIP_NAME" | grep -Eq 'assets/.*\\.woff2
+            unzip -Z1 "$ZIP_NAME" | grep -qx "icons/icon${size}.png"
+          done
+          sha256sum "$ZIP_NAME" > SHA256SUMS.txt
+          echo "Archive: $ZIP_NAME"
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release (experimental MVP)
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_NAME="PaperPeek-${TAG}-chrome.zip"
+          gh release create "$TAG" "$ZIP_NAME" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "PaperPeek $TAG" \
+            --notes-file "docs/releases/${TAG}.md" \
+            --prerelease --latest=false
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets,url \
+            --jq '{url,assets:[.assets[].name]}'
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[].name' | grep -qx "$ZIP_NAME"
+
+      - name: Verify GitHub Release assets are actually downloadable
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_NAME="PaperPeek-${TAG}-chrome.zip"
+          ASSET_NAMES="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          printf '%s\n' "$ASSET_NAMES" | grep -Fxq "$ZIP_NAME"
+          printf '%s\n' "$ASSET_NAMES" | grep -Fxq 'SHA256SUMS.txt'
+          RELEASE_URL="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq '.url')"
+          test -n "$RELEASE_URL"
+          echo "url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
+          echo "::notice::Verified release ZIP and checksum: $RELEASE_URL"
+
+      - name: Record verified release on GitHub commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          RELEASE_URL: ${{ steps.verify.outputs.url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/statuses/${GITHUB_SHA}" \
+            -f state=success \
+            -f context=paperpeek/release-assets \
+            -f description="Verified ${TAG} Chrome ZIP and SHA256SUMS on GitHub Release" \
+            -f target_url="$RELEASE_URL" >/dev/null
+          echo "::notice::Recorded verified release on commit $GITHUB_SHA"
+
           for size in 16 32 48 128; do
             unzip -Z1 "$ZIP_NAME" | grep -qx "icons/icon${size}.png"
           done
