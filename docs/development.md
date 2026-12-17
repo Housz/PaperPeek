@@ -56,3 +56,11 @@ Patch for bugs and docs; minor for new reading/export feature; release notes mus
 - The Card preview is not the artifact. Export/clipboard must continue to use `cardText.value` from the deterministic `toMarkdown()` function, unchanged by rendering.
 - Browser icons must originate from the approved Issue #11 PNG files in `public/icons/`. Do not regenerate them. Update `tests/icons.test.ts`, `docs/branding/paperpeek-icon-assets.md` and Manifest when changing branding.
 - ZIP Release checks require all four PNG icons and the root Manifest. Follow `docs/releasing.md` before publishing.
+
+## v0.1.6 shared math renderer
+
+- Use `src/lib/markdown-view.ts` for all AI Markdown/LaTeX surfaces. Do not create per-window math renderers.
+- Keep KaTeX local (no CDN); retain `trust: false`, raw HTML disabled, macro/size bounds, and error fallback.
+- When adding a new AI output surface, use `renderMarkdownInto()`; if it contains structured overview fields, render each field through the same helper. Original PDF text/quotes remain literal.
+- Keep `attachPdfPageHints()` from traversing KaTeX/MathML nodes.
+- Update `tests/markdown-view.test.ts`, `tests/reader-flows.test.ts`, `tests/reader-ui.test.ts`, and Release font-packaging checks when changing the renderer.
