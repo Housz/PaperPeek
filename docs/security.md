@@ -64,3 +64,12 @@ Client-only BYOK is not equivalent to a backend secret management solution. Pass
 - Deleting a local discussion removes its local saved record and marker, not copies explicitly sent to the main chat and not provider-side data. Document-wide deletion is scoped to that fingerprint.
 - Restored records require the same PDF content identity. Stale session identities are rebound only after that match; quote verification still controls highlighting.
 - No additional host permissions, default PDF interception, analytics or backend are introduced.
+
+## v0.1.6 KaTeX and TeX input safety
+
+- Model responses and user messages remain untrusted. They enter the existing Markdown renderer with raw HTML disabled.
+- KaTeX is local and bundled (`@mdit/plugin-katex` 1.2.1 / `katex` 0.19.1); no CDN, remote font or runtime script is fetched.
+- Set `trust: false`: TeX commands that generate HTML, links, external resources or other trusted content are not permitted.
+- Bound source length (existing 120k Markdown limit), macro expansion (`maxExpand: 500`) and formula size (`maxSize: 20`). Render errors without throwing so one malformed expression cannot break the whole message.
+- Page-hint conversion skips KaTeX HTML/MathML and annotation text; a fake `[PDF p.N]` embedded in an equation cannot create a navigation action.
+- Keep Markdown export as the original source. Rendering output is never written back into the paper digest, conversation record or clipboard/download.
