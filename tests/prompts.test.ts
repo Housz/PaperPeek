@@ -22,7 +22,10 @@ describe("versioned scientific reading prompts", () => {
   });
   it("requires consistent renderable LaTeX delimiters across reading tasks", () => {
     expect(PROMPT_LIBRARY_VERSION).toBe("1.1.0");
-    expect(MATH_FORMAT_GUIDANCE).toContain("$");
+    const dollar = String.fromCharCode(36);
+    expect(MATH_FORMAT_GUIDANCE).toContain(dollar + "..." + dollar);
+    expect(MATH_FORMAT_GUIDANCE).toContain(dollar + dollar + "..." + dollar + dollar);
+    expect(MATH_FORMAT_GUIDANCE).not.toContain(dollar + "... " + dollar);
     expect(MATH_FORMAT_GUIDANCE).toContain("\\(");
     expect(MATH_FORMAT_GUIDANCE).toContain("\\[");
     expect(overviewPrompt(paper)).toContain(MATH_FORMAT_GUIDANCE);
