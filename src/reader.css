@@ -26,3 +26,20 @@
 .discussion-highlight{position:absolute;z-index:3;pointer-events:none;min-height:0;padding:0;border:0;border-radius:2px;background:#f0ca4b30;cursor:pointer}.discussion-highlight:hover{background:#f0ca4b70}.discussion-marker{position:absolute;right:3px;z-index:5;font-size:11px;min-height:28px;padding:3px 5px;border-color:#b28c28;background:#fff2b5;color:#6c5100}
 @media(max-width:799px){.navigation-open #pages{margin-left:0}#navigation{width:min(var(--nav-width),85vw);box-shadow:5px 0 20px #0003}#navResize{display:none}}
 @media(prefers-color-scheme:dark){.navigation-tabs button[aria-selected=true],#outline .outline-title[aria-current=location]{background:#344c44;color:#a8e6cc}.discussion-dot{color:#e8cb68}.discussion-marker{background:#5a4b20;color:#ffdf7a}.discussion-highlight{background:#f0ca4b35}}
+
+/* KaTeX in the Reader's local discussion/translation window. Keep wide
+   equations horizontally scrollable without changing the PDF page width. */
+.local-message .katex { font-size: 1.02em; }
+.local-message .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 10px 0;
+  padding: 2px 0 5px;
+}
+.local-message .katex-display > .katex { white-space: nowrap; }
+.local-message .katex-error {
+  color: #a12f32;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
