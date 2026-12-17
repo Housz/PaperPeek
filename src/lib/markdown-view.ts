@@ -27,7 +27,7 @@ const renderer = new MarkdownIt({
   maxExpand: 500,
   maxSize: 20,
   output: "htmlAndMathml",
-  logger: () => "ignore"
+  logger: () => "ignore" as const
 });
 // Keep image parsing so its nested link cannot become a clickable tracking URL.
 // Render only escaped alternative text; never create an image or network request.
