@@ -143,7 +143,7 @@ summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .digest-section:last-child { border-bottom: 0; }
 .digest-section h3 { color: var(--muted); font-size: 12px; font-weight: 650; margin: 0 0 var(--s2); }
 .digest-section p { font-size: 14px; line-height: 1.8; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.digest-section.lead p { font-size: 15.5px; line-height: 1.8; font-weight: 520; }
+.digest-section.lead .markdown-prose { font-size: 15.5px; line-height: 1.8; font-weight: 520; }
 .digest-section ul { padding-left: 19px; margin: 0; }
 .digest-section li { font-size: 14px; line-height: 1.8; margin-bottom: var(--s2); overflow-wrap: anywhere; }
 .digest-section li:last-child { margin-bottom: 0; }
@@ -196,6 +196,25 @@ summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   text-align: left; vertical-align: top; min-width: 45px; }
 .markdown-prose th { background: var(--subtle); font-weight: 650; }
 .markdown-prose img { display: none; } /* Never fetch model-supplied images. */
+
+/* KaTeX is bundled locally; long display equations scroll inside their own
+   content region instead of widening the narrow Side Panel. */
+.markdown-prose .katex { font-size: 1.02em; }
+.markdown-prose .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 12px 0;
+  padding: 2px 0 5px;
+}
+.markdown-prose .katex-display > .katex { white-space: nowrap; }
+.markdown-prose .katex-error {
+  color: var(--error);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: .92em;
+}
+
 .card-preview { padding: 2px 0 30px; font-size: 13.5px; min-height: 160px; }
 .card-preview h1 { font-size: 16px; margin-top: 0; }
 .card-placeholder { color: var(--muted); }
