@@ -15,9 +15,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install dependencies
+      - name: Install locked dependencies
         run: |
-          npm install --no-audit --no-fund --legacy-peer-deps || {
+          npm ci --no-audit --no-fund --legacy-peer-deps || {
             echo 'npm dependency setup failed — debug excerpt:'
             find "$HOME/.npm/_logs" -name '*debug*.log' -exec tail -n 60 {} \;
             exit 1
@@ -35,6 +35,7 @@ jobs:
         run: |
           test -s dist/manifest.json
           test -s dist/sidepanel.html
+          test -s dist/reader.html
           test -s dist/assets/background.js
           grep -R -q 'katex' dist/assets --include='*.css'
           find dist -type f -name '*.woff2' -print -quit | grep -q .
