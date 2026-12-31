@@ -20,15 +20,16 @@ const results = { browser:'', mode:process.env.HEADED?'headed':'headless', check
   'Selection is DOM Range driven, not mouse-drag or touch accessibility verification.',
   'Network is intercepted synthetic HTML/PDF/provider responses; no live API, publisher compatibility, or human research.'
 ] };
-let context, stage='launch', aiRequests=0, releaseTranslation, holdNextLocal=false;
+let context, stage='launch', aiRequests=0, releaseTranslation, holdNextLocal=false, localPrompt='';
 const verify = label => results.checks.push(label);
+const launch = () => chromium.launchPersistentContext(profile, {
+  executablePath:process.env.CHROMIUM_PATH || chromium.executablePath(),headless:!process.env.HEADED,
+  ignoreDefaultArgs:['--disable-extensions'],
+  args:['--host-resolver-rules=MAP * ~NOTFOUND',`--disable-extensions-except=${dist}`,`--load-extension=${dist}`],
+  viewport:{width:1280,height:900},deviceScaleFactor:2
+});
 try {
-  context = await chromium.launchPersistentContext(profile, {
-    executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless:!process.env.HEADED,
-    ignoreDefaultArgs:['--disable-extensions'],
-    args:['--no-sandbox',`--disable-extensions-except=${dist}`,`--load-extension=${dist}`],
-    viewport:{width:1280,height:900}, deviceScaleFactor:2
-  });
+  context = await launch();
   context.setDefaultTimeout(15000);
   // Fail closed: never leak dummy credentials or synthetic requests to a live provider.
   await context.route(/^https?:\/\//, async route => {
@@ -43,6 +44,7 @@ try {
       let content;
       if (prompt.includes('"tldr"')) content=JSON.stringify(digest);
       else if (prompt.includes('Local discussion (not the main conversation)')) {
+        localPrompt=prompt;
         if (holdNextLocal) { holdNextLocal=false; await new Promise(resolve => {releaseTranslation=resolve;}); }
         content=prompt.includes('仅输出译文') ? '测试译文：温度可能升高 2.5 K。' : 'Synthetic local answer: selected evidence only.';
       } else content='Synthetic answer [PDF p.2]';
@@ -85,6 +87,33 @@ try {
     },n);
   }
   verify('12/12 target page canvases actually rendered and aligned within 160px of viewport top');
+  // Use a visible footer on all pages (including intrinsic rotations), then both columns on page 3.
+  const session=await worker.evaluate(async id=>(await chrome.storage.session.get('paperpeek.readingSession.v1.'+id))['paperpeek.readingSession.v1.'+id],sessionId);
+  const navigate=async(pageNumber,exactQuote)=>{
+    const result=await panel.evaluate(({session,pageNumber,exactQuote})=>chrome.runtime.sendMessage({
+      type:'open-reader',workspaceTabId:session.workspaceTabId,sourceTabId:session.sourceTabId,
+      documentId:session.documentId,anchor:{pageNumber,exactQuote,verification:'quote-verified'}
+    }),{session,pageNumber,exactQuote});
+    assert.equal(result.sessionId,sessionId,result.error);
+  };
+  const targets=Array.from({length:12},(_,i)=>[i+1,'Internal link to first page']);
+  targets.push([3,'Left column observation 7.'],[3,'Right column method 7.']);
+  for(const [n,text] of targets){
+    stage='geometry on page '+n+' '+text;
+    await navigate(n,text);
+    await reader.waitForFunction(({n,text})=>{
+      const page=document.querySelector('.pdf-page[data-page="'+n+'"]');
+      const span=[...page.querySelectorAll('.textLayer span')].find(el=>el.textContent.includes(text));
+      const r=span?.getBoundingClientRect(),h=page.querySelector('.highlight')?.getBoundingClientRect();
+      return h&&r&&h.bottom>document.querySelector('.toolbar').getBoundingClientRect().bottom&&h.top<innerHeight&&
+        h.right>0&&h.left<innerWidth&&h.right>r.left&&h.left<r.right&&h.bottom>r.top&&h.top<r.bottom;
+    },{n,text});
+  }
+  await navigate(3,'Repeated phrase for conservative anchor matching.');
+  await reader.waitForFunction(()=>document.querySelector('#status').textContent.includes('页面级定位'));
+  assert.equal(await reader.locator('.highlight').count(),0,'Ambiguous jump retained previous highlight');
+  assert.equal(aiRequests,0,'Manual navigation sent an AI request');
+  verify('14/14 quote targets intersect text including both columns and rotated PDF pages. Repeated text clears prior highlight');
   await reader.locator('#pageNumber').fill('1');await reader.locator('#pageNumber').press('Enter');
   stage='PDF-only Ctrl+wheel zoom';
   await reader.locator('.pdf-page[data-page="1"] canvas').waitFor();
@@ -137,13 +166,17 @@ try {
   stage='local Ask, persistent annotation, citation and isolated translation';
   await reader.locator('#pageNumber').fill('2');await reader.locator('#pageNumber').press('Enter');
   await reader.locator('.pdf-page[data-page="2"] .textLayer span').first().waitFor();
-  const selectQuote=()=>reader.evaluate(()=>{
+  const selectQuote=()=>reader.evaluate(async()=>{
     const span=[...document.querySelectorAll('.pdf-page[data-page="2"] .textLayer span')].find(el=>el.textContent.includes('Unique evidence'));
+    // A user must be able to see the selection. Let scroll handlers finish before pointerup.
+    span.scrollIntoView({block:'center',inline:'center'});
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
     const range=document.createRange();range.selectNodeContents(span);const s=getSelection();s.removeAllRanges();s.addRange(range);
     span.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
   });
   const beforeAsk=aiRequests;await selectQuote();await reader.locator('#askSelection').click();
   await reader.locator('#localPanel').waitFor({state:'visible'});
+  assert.ok(await reader.locator('#localPanel').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}),'Popup outside viewport');
   assert.equal(aiRequests,beforeAsk,'Opening local Ask called AI before submit');
   assert.equal(await panel.locator('#selectionDraft').isVisible(),false,'Local Ask leaked into main draft');
   await reader.locator('#localQuestion').fill('Why does the temperature rise?');
@@ -162,7 +195,16 @@ try {
   verify('Local Ask needs explicit submit; answer isolated from main chat; saved marker reopens without AI');
 
   await panel.locator('#askInput').fill('Keep this main draft');
+  await reader.locator('.pdf-page[data-page="2"] .discussion-marker').first().click();
+  await reader.locator('.local-share').click();
+  await panel.waitForFunction(()=>document.querySelector('#askInput').value.includes('Synthetic local answer'));
+  assert.match(await panel.locator('#askInput').inputValue(),/^Keep this main draft\n\n局部问题：Why does the temperature rise\?/);
+  assert.equal(await panel.locator('.citation-card blockquote').first().textContent(),quote);
+  await reader.locator('#localClose').click();
+  await panel.locator('#askInput').fill('Keep this main draft');
   await selectQuote();await reader.locator('#citeSelection').click();
+  await waitUntil(()=>worker.evaluate(async key=>!(await chrome.storage.session.get(key))[key],'paperpeek.readerSelection.'+sessionId),'Citation did not clear');
+  assert.equal(await panel.locator('#selectionDraft .citation-card').count(),1);
   await panel.locator('#selectionDraft .citation-card').first().waitFor({state:'visible'});
   assert.equal(await panel.locator('#askInput').inputValue(),'Keep this main draft','Cite erased main draft');
   assert.equal(aiRequests,beforeAsk+1,'Cite implicitly requested AI');
@@ -172,6 +214,7 @@ try {
 
   await selectQuote();holdNextLocal=true;await reader.locator('#translateSelection').click();
   await waitUntil(()=>typeof releaseTranslation==='function','Translate never reached mocked provider');
+  assert.ok(!localPrompt.includes('The treatment improved')&&!localPrompt.includes('Give a page hint'),'Translate sent unrelated text without consent');
   assert.equal(aiRequests,beforeAsk+2,'Translate should call provider exactly once');
   await reader.locator('#localClose').click();
   const independent=await context.newPage();await independent.goto(sourceUrl);
@@ -187,15 +230,64 @@ try {
   assert.equal(aiRequests,beforeAsk+2,'Tab switching caused extra AI');
   verify('Translate explicit and isolated; close does not reopen; independent same-URL main session stays isolated');
 
+  stage='neighbor translation, keyboard and position after reload';
+  await selectQuote();await reader.locator('#translateSelection').click();
+  await reader.locator('#localRetranslate').click();
+  await reader.waitForFunction(()=>document.querySelectorAll('#localMessages .assistant').length===2);
+  assert.equal(aiRequests,beforeAsk+3);
+  assert.ok(localPrompt.includes('The treatment improved')&&!localPrompt.includes('Give a page hint')&&!localPrompt.includes('Left column observation'),'Nearby translation exceeded scope');
+  await reader.keyboard.press('Escape');
+  await selectQuote();await reader.keyboard.press('Alt+q');
+  await reader.waitForFunction(()=>document.activeElement?.id==='askSelection');
+  await reader.keyboard.press('Escape');
+  await reader.locator('#pageNumber').fill('4');await reader.locator('#pageNumber').press('Enter');
+  const posKey='paperpeek.readerPosition.'+sessionId;
+  await waitUntil(()=>worker.evaluate(async k=>(await chrome.storage.session.get(k))[k]?.pageNumber===4,posKey),'New position not saved');
+  verify('Only explicit contextual retranslation sends bounded neighbors. Alt+Q and Escape reach menu without AI');
+
   stage='left navigation and persistent discussion reload';
   await reader.reload();await reader.locator('.pdf-page canvas').first().waitFor();
+  await reader.waitForFunction(()=>document.querySelector('#pageNumber').value==='4' && document.querySelector('.pdf-page[data-page="4"]').getBoundingClientRect().top<160);
+  assert.equal(await reader.locator('.highlight').count(),0,'Reload replayed a consumed anchor');
   await reader.locator('#outlineToggle').click();await reader.locator('#navigation').waitFor({state:'visible'});
   await reader.locator('#discussionsTab').click();await reader.locator('.discussion-entry').first().click();
   await reader.locator('#localPanel').waitFor({state:'visible'});
   assert.match(await reader.locator('#localMessages').innerText(),/Synthetic local answer/);
-  assert.equal(aiRequests,beforeAsk+2,'Reloading discussion called AI');
+  assert.equal(aiRequests,beforeAsk+3,'Reloading discussion called AI');
   await reader.locator('#localClose').click();await reader.locator('#navClose').click();
   verify('Direct left navigation lists persisted discussion and reopens it after Reader reload');
+  stage='narrow Reader, cross-page citation and search';
+  await reader.setViewportSize({width:360,height:720});
+  await reader.locator('#fitWidth').click();
+  await reader.locator('#pageNumber').fill('1');await reader.locator('#pageNumber').press('Enter');
+  await reader.locator('.pdf-page[data-page="1"] .textLayer span').first().waitFor();
+  await reader.locator('.pdf-page[data-page="2"] .textLayer span').first().waitFor();
+  await reader.evaluate(async()=>{
+    const start=[...document.querySelectorAll('[data-page="1"] .textLayer span')].find(el=>el.textContent.includes('Internal link'));
+    const end=document.querySelector('[data-page="2"] .textLayer span');
+    start.scrollIntoView({block:'center'});
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    const range=document.createRange();range.setStart(start.firstChild,0);range.setEnd(end.firstChild,end.textContent.length);
+    getSelection().removeAllRanges();getSelection().addRange(range);
+    end.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
+  });
+  await reader.locator('#askSelection').click();
+  assert.match(await reader.locator('#localSourceLabel').innerText(),/1–2/);
+  assert.ok(await reader.locator('#localPanel').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}));
+  await reader.locator('#localCite').click();
+  await panel.waitForFunction(()=>document.querySelectorAll('#selectionDraft .citation-card').length===2);
+  await reader.locator('#localClose').click();
+  await panel.locator('#selectionDraft .citation-card').last().locator('button').first().evaluate(el=>el.click());
+  await reader.waitForFunction(()=>document.querySelector('#status').textContent.includes('页面级定位'));
+  assert.equal(await reader.locator('.highlight').count(),0);
+  await reader.keyboard.press('Control+f');
+  await reader.locator('#findText').fill('Right column method 11.');
+  await reader.locator('[data-page="3"] .highlight').first().waitFor();
+  await reader.keyboard.press('Escape');
+  await reader.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  assert.equal(await reader.locator('#pageNumber').inputValue(),'3','Narrow Reader reported another page after centering search hit');
+  assert.equal(aiRequests,beforeAsk+3,'Cross-page selection or search invoked AI');
+  verify('360px Reader fits controls. Cross-page selection retains page range, returns to page only. Search highlights without AI');
   stage='current-tab open and browser history continuity';
   await worker.evaluate(id=>chrome.tabs.update(id,{active:true}),independentId);
   await panel.waitForFunction(()=>document.querySelector('#overviewContent').hidden&&document.querySelector('#askInput').value==='');
@@ -221,6 +313,16 @@ try {
   for(const width of [300,360,450]) {await panel.setViewportSize({width,height:900});assert.ok(await panel.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`Panel overflow at ${width}px`);}
   await reader.emulateMedia({colorScheme:'dark'});await reader.screenshot({path:resolve(output,'reader-dark.png')});await panel.screenshot({path:resolve(output,'panel-450.png')});
   verify('Panel 300/360/450px overflow assertions; dark/high-DPI screenshots');
+  stage='restart and storage lifetime';
+  await context.close();
+  context=await launch();
+  const restarted=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
+  const retained=await restarted.evaluate(async()=>({
+    saved:Object.keys(await chrome.storage.local.get(null)).filter(k=>k.startsWith('paperpeek.annotation.v1.')).length,
+    transient:Object.keys(await chrome.storage.session.get(null)).filter(k=>k.startsWith('paperpeek.')).length
+  }));
+  assert.deepEqual(retained,{saved:1,transient:0});
+  verify('Browser restart retained the saved question and cleared all temporary sessions, drafts and translations');
   await writeFile(resolve(output,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify(results,null,2));
 } catch(error) {await writeFile(resolve(output,'failure.txt'),`Stage: ${stage}\n${error}`);console.error(`Stage: ${stage}`,error);process.exitCode=1;}
 finally {await context?.close();await rm(profile,{recursive:true,force:true});}

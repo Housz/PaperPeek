@@ -91,13 +91,16 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       }
       if (session.workspaceTabId !== message.workspaceTabId)
         await saveTabWorkspace({ ...original, tabId: session.workspaceTabId });
-      if (message.anchor) await chrome.storage.session.set({ [anchorKey(session.sessionId)]:
-        { ...message.anchor, sessionId: session.sessionId, documentId: session.documentId } });
+      const anchor = !message.position && message.anchor ?
+        { ...message.anchor, sessionId: session.sessionId, documentId: session.documentId } : undefined;
       let reader: chrome.tabs.Tab | undefined;
       if (session.readerTabId !== undefined) {
         try { reader = await chrome.tabs.get(session.readerTabId); } catch { /* Closed reader. */ }
       }
       if (!reader || !isReaderUrl(reader.url, session.sessionId)) {
+        // A cold Reader consumes the initial jump once. Reusing a live Reader must never replay it on reload.
+        if (anchor) await chrome.storage.session.set({ [anchorKey(session.sessionId)]: anchor });
+        else await chrome.storage.session.remove(anchorKey(session.sessionId));
         const url = chrome.runtime.getURL('reader.html') + '?session=' + encodeURIComponent(session.sessionId);
         if (message.mode === 'current-tab') {
           // Register before navigating: onUpdated / reader-ready can race the tab update.
@@ -117,9 +120,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         if (reader?.id === undefined) throw new Error('无法打开阅读器。');
       } else {
         await chrome.tabs.update(reader.id!, { active: true });
-        if (message.position) void chrome.runtime.sendMessage({ type: 'reader-return', sessionId: session.sessionId, documentId: session.documentId, position: message.position }).catch(() => undefined);
-        else if (message.anchor) void chrome.runtime.sendMessage({ type: 'reader-navigate', sessionId: session.sessionId,
-          documentId: session.documentId, anchor: { ...message.anchor, sessionId: session.sessionId, documentId: session.documentId } }).catch(() => undefined);
+        if (message.position || anchor) {
+          const target = { sessionId: session.sessionId, documentId: session.documentId };
+          const receipt = await chrome.runtime.sendMessage(message.position
+            ? { type: 'reader-return', ...target, position: message.position }
+            : { type: 'reader-navigate', ...target, anchor }).catch(() => undefined);
+          if (!receipt?.ok) {
+            // reader-ready is serialized behind this request if the page is still booting.
+            if (reader.status !== 'loading') throw new Error('阅读器未能接收跳转，请刷新阅读器后重试。原文摘录已保留。');
+            if (anchor) await chrome.storage.session.set({ [anchorKey(session.sessionId)]: anchor });
+          }
+        }
       }
       return (await getReadingSession(session.sessionId)) || { ...session, readerTabId: reader?.id };
     }
@@ -184,6 +195,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     const pending = (await chrome.storage.session.get(selectionKey(id)))[selectionKey(id)];
     if (pending) throw new Error('上一条选文还在等待侧栏处理，请打开侧栏处理后再添加。本次选文尚未加入。');
     const request: SelectionRequest = { action: message.action, selection: { ...message.selection, position }, requestId: crypto.randomUUID() };
+    if (message.draftText !== undefined) {
+      if (message.action !== 'cite' || typeof message.draftText !== 'string' || !message.draftText.trim() || message.draftText.length > 3000)
+        throw new Error('问答超过主草稿的 3,000 字符上限，请复制需要的部分。');
+      request.draftText = message.draftText;
+    }
     await chrome.storage.session.set({ [selectionKey(id)]: request });
     return { ok: true };
   };

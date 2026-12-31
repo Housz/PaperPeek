@@ -1,6 +1,6 @@
-# PaperPeek Prompt Library (v1.1.0)
+# PaperPeek Prompt Library (v1.2.0)
 
-**Code:** `src/lib/prompts.ts` · **Updated:** 2026-12-17 · **Owner:** PaperPeek maintainers.
+**Code:** `src/lib/prompts.ts` · **Updated:** 2026-12-31 · **Owner:** PaperPeek maintainers.
 
 ## Purpose
 
@@ -28,10 +28,10 @@ Example (illustrative, not paper evidence): `注意力机制（attention mechani
 
 Other invariants:
 
-1. PDF pages are presented with explicit `[PDF page N]` markers and wrapped as untrusted data, not higher-priority instructions.
+1. Overview and whole-paper Q&A send all extracted pages as untrusted data with explicit `[PDF page N]` markers in a single request. Older workspaces marked as truncated require reopening the PDF.
 2. Source and task are separated by delimiters. The user's question appears after the source and bounded conversation context.
 3. Separate **author claims**, **experimental/theoretical evidence** and **assistant explanation/interpretation**.
-4. Report missing data, uncertain extraction, truncated text or unreadable equations explicitly.
+4. Report missing data, uncertain extraction, mixed columns or unreadable equations explicitly.
 5. No unsupported novelty ranking, invented numerical results, made-up baseline claims or fake citations.
 6. Page numbers in free-form Q&A are **hints** until independently verified; overview findings show a verified link only if normalized quote/page matching succeeds.
 7. Metadata source in LLM input **never includes a local `file://` path**.
@@ -73,7 +73,7 @@ Recommended prompt evaluation set (with permissions to share each paper):
 - At least 2 papers with mathematical notation and charts; check whether assistant abstains when extracted text is incomplete.
 - At least 2 papers with negative/mixed results, measured evidence and limitations.
 - Human-reviewed scorecard: factual accuracy, bilingual first mention, unsupported claims, exact citation hit rate, answer usefulness and length.
-- Run same samples after model ID or prompt library version changes and record model snapshot, latency, context truncation and cost.
+- Run the same samples after model ID or prompt library version changes and record model snapshot, latency, context errors and cost.
 
 ## Prompt maintenance
 
@@ -81,7 +81,7 @@ Do not patch random string literals in UI. Edit `PROMPT_PRESETS` and shared `FOU
 
 ## Selection translation (Reading Loop branch)
 
-`src/lib/translation.ts` adds a distinct bounded translation prompt without changing existing overview/Q&A wording. It sends the selected passage (max 6,000 characters), nearby text (bounded to 9,000) and title, never a local path or entire paper by default. It prioritizes faithful Chinese translation preserving quantities, symbols, conditions and uncertainty; missing extraction is disclosed rather than reconstructed. Trigger is an explicit Translate click. Real model fidelity is not certified by structural tests.
+`src/lib/translation.ts` builds Reader prompts from the selected passage (up to 6,000 characters), physical page range and up to 20 local messages. It omits the main chat, title and file path. Only explicit opt-in via Reading Settings or contextual retranslation adds up to 1,200 characters on each side from the selection boundary pages. Those excerpts are untrusted reference data for terminology and disambiguation. Translate only the selected passage into Chinese, preserving quantities, symbols, conditions and uncertainty. Follow-up questions do not resend neighboring excerpts. The legacy Side Panel translation handler has a separate bounded page-context prompt. Whole-paper prompts still include every extracted page.
 
 ## Mathematical output formatting (Prompt Library v1.1.0)
 

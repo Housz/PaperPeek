@@ -59,6 +59,8 @@ Client-only BYOK is not equivalent to a backend secret management solution. Pass
 
 ## Issue #15 local reading discussions (supersedes transient-only discussion scope)
 
+- PaperPeek v0.1.7 keeps contextual translation off by default. The user can opt in once or save a Reader preference. Only that translation request includes up to 1,200 additional characters before and after the selection. No neighboring-text buffer is persisted. Matching anchors can retain short prefix and suffix snippets. A transferred local turn enters the session draft as editable text separately from the PDF quote. Sending the draft to the provider remains a separate action.
+
 - Reader local questions send only selected text and that local thread to the configured provider after explicit submission. Opening Ask, selecting text, showing menus, viewing annotations or adding citation cards does not call AI. Translate is explicitly user-triggered.
 - Saved local questions and explicitly saved translations persist in `chrome.storage.local`, not sync: selected excerpts, anchors, timestamps and local messages only. This is not encrypted storage. No raw PDF, source URL or credential is persisted in the annotation record. Main paper analysis/chat keeps its existing transient lifetime.
 - Deleting a local discussion removes its local saved record and marker, not copies explicitly sent to the main chat and not provider-side data. Document-wide deletion is scoped to that fingerprint.

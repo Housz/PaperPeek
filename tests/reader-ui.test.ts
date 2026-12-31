@@ -5,8 +5,8 @@ import { resolve } from 'node:path';
 const html=readFileSync(resolve(process.cwd(),'reader.html'),'utf8');
 const mocks=vi.hoisted(()=>({fingerprint:vi.fn(async()=> 'sha256:fixture'),fetchPdf:vi.fn(async()=>new ArrayBuffer(8)),getDocument:vi.fn(),render:vi.fn((_options?:any)=>({promise:Promise.resolve()})),listeners:[] as Function[],storageListeners:[] as Function[],send:vi.fn(),open:vi.fn(async()=>undefined),generate:vi.fn(async(_req:any,_fetcher?:any)=> 'A local explanation.'),data:{} as Record<string,unknown>}));
 vi.mock('../src/lib/provider',()=>({generateText:(req:any,fetcher?:any)=>mocks.generate(req,fetcher)}));
-vi.mock('../src/lib/storage',()=>({loadCredentials:vi.fn(async()=>({provider:'openai',model:'gpt-4.1-mini',apiKey:'dummy-test-only',rememberKey:false}))}));
-vi.mock('../src/lib/document',()=>({fetchPdf:mocks.fetchPdf,MAX_PDF_BYTES:25*1024*1024}));
+vi.mock('../src/lib/storage',()=>({loadCredentials:vi.fn(async()=>({provider:'openai',model:'gpt-6-luna',reasoningEffort:'low',apiKey:'dummy-test-only',rememberKey:false}))}));
+vi.mock('../src/lib/document',async importOriginal=>({...await importOriginal<object>(),fetchPdf:mocks.fetchPdf}));
 vi.mock('../src/lib/anchors',async importOriginal=>({...await importOriginal<object>(),fingerprintPdf:mocks.fingerprint}));
 vi.mock('pdfjs-dist',()=>({
   GlobalWorkerOptions:{},Util:{transform:(_a:number[],b:number[])=>b},getDocument:mocks.getDocument,
@@ -46,6 +46,30 @@ describe('Reader UI (PDF canvas and Chrome mocked; not browser acceptance)',()=>
     expect(byId('status').textContent).toContain('本地 PDF 字节已不可用');expect(mocks.fetchPdf).not.toHaveBeenCalled();
     expect(mocks.send).toHaveBeenCalledWith({type:'reader-bytes',sessionId:'session-a',documentId:'sha256:fixture'});
   });
+  it('loads a local file from the live extension panel and verifies its content',async()=>{
+    const objectUrl='blob:chrome-extension://test-extension/local-pdf';
+    mocks.send.mockImplementation(async m=>m.type==='reader-ready'?{...init,sourceUrl:null}:{objectUrl});
+    await import('../src/reader');await settle();
+    expect(mocks.fetchPdf).toHaveBeenCalledWith(objectUrl);
+    expect(mocks.fingerprint).toHaveBeenCalledOnce();
+    expect(mocks.getDocument).toHaveBeenCalledOnce();
+  });
+  it('rejects a local file reference from another origin',async()=>{
+    mocks.send.mockImplementation(async m=>m.type==='reader-ready'?{...init,sourceUrl:null}:{objectUrl:'blob:https://example.org/file'});
+    await import('../src/reader');await settle();
+    expect(mocks.fetchPdf).not.toHaveBeenCalled();
+    expect(mocks.getDocument).not.toHaveBeenCalled();
+  });
+  it('rejects oversized reselection before reading and keeps the visible document',async()=>{
+    await import('../src/reader');await settle();
+    const input=byId<HTMLInputElement>('fileInput');
+    const file={size:500*1024*1024+1,arrayBuffer:vi.fn()};
+    Object.defineProperty(input,'files',{value:[file]});
+    input.dispatchEvent(new Event('change'));await settle();
+    expect(file.arrayBuffer).not.toHaveBeenCalled();
+    expect(byId('status').textContent).toContain('500 MiB');
+    expect(document.querySelectorAll('.pdf-page')).toHaveLength(3);
+  });
   it('keeps page-only citations unhighlighted and makes Return available',async()=>{
     await import('../src/reader');await settle();
     mocks.listeners[0]({type:'reader-navigate',sessionId:'session-a',anchor:{sessionId:'session-a',documentId:'sha256:fixture',pageNumber:2,verification:'model-hint'}},{id:'test-extension',url:'chrome-extension://test-extension/background.js'},()=>{});await settle();
@@ -75,6 +99,7 @@ describe('Reader UI (PDF canvas and Chrome mocked; not browser acceptance)',()=>
     byId<HTMLTextAreaElement>('localQuestion').value='What does this mean?';byId('localForm').dispatchEvent(new Event('submit',{cancelable:true}));await settle();
     expect(mocks.generate).toHaveBeenCalledTimes(1);expect(byId('localMessages').textContent).toContain('A local explanation.');
     expect(mocks.generate.mock.calls[0][0].prompt).toContain('What does this mean?');
+    expect(mocks.generate.mock.calls[0][0].reasoningEffort).toBe('low');
     expect(Object.keys(mocks.data).filter(k=>k.startsWith('paperpeek.annotation.v1.'))).toHaveLength(1);
     byId('localClose').click();expect(byId('localPanel').hidden).toBe(true);document.querySelector<HTMLButtonElement>('.discussion-marker')!.click();expect(byId('localPanel').hidden).toBe(false);
     window.confirm=vi.fn(()=>true);byId('localDelete').click();await settle();
@@ -84,9 +109,48 @@ describe('Reader UI (PDF canvas and Chrome mocked; not browser acceptance)',()=>
   it('translation stays transient until explicitly saved and does not enter main chat',async()=>{
     await import('../src/reader');await settle();selectFirst();byId('translateSelection').click();await settle();
     expect(mocks.generate).toHaveBeenCalledTimes(1);expect(byId('localSave').hidden).toBe(false);
+    expect(mocks.generate.mock.calls[0][0].reasoningEffort).toBe('low');
     expect(Object.keys(mocks.data).filter(k=>k.startsWith('paperpeek.annotation.v1.'))).toHaveLength(0);
     expect(mocks.send.mock.calls.some(([m])=>m.type==='reader-selection')).toBe(false);
     byId('localSave').click();await settle();expect(byId('localSave').hidden).toBe(true);expect(byId('discussionCount').textContent).toBe('1');
+  });
+  it('requires explicit opt-in to send neighbors and shares just one chosen turn',async()=>{
+    await import('../src/reader');await settle();
+    const run=document.querySelector('.textLayer span')!.firstChild!;
+    const range=document.createRange();range.setStart(run,0);range.setEnd(run,8);
+    const s=getSelection()!;s.removeAllRanges();s.addRange(range);
+    document.dispatchEvent(new KeyboardEvent('keyup',{key:'Shift'}));
+    byId('translateSelection').click();await settle();
+    expect(mocks.generate.mock.calls[0][0].prompt).not.toContain('on page 1.');
+    mocks.generate.mockRejectedValueOnce(new Error('retry'));
+    byId('localRetranslate').click();await settle();
+    expect(byId('localRetry').textContent).toContain('邻文');
+    byId('localRetry').click();await settle();
+    expect(mocks.generate.mock.calls[2][0].prompt).toContain('on page 1.');
+    expect(mocks.generate.mock.calls[2][0].prompt).not.toContain('on page 2.');
+    byId<HTMLTextAreaElement>('localQuestion').value='Follow-up';
+    byId('localForm').dispatchEvent(new Event('submit',{cancelable:true}));await settle();
+    expect(mocks.generate.mock.calls[3][0].prompt).not.toContain('on page 1.');
+    expect(mocks.send.mock.calls.some(([m])=>m.type==='reader-selection')).toBe(false);
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.local-share')).at(-1)!.click();await settle();
+    const choice=mocks.send.mock.calls.find(([m])=>m.type==='reader-selection')![0];
+    expect(choice.draftText).toBe('局部问题：Follow-up\n局部回答（AI）：A local explanation.');
+    expect(choice.selection.text).toBe('Evidence');
+    expect(mocks.generate).toHaveBeenCalledTimes(4);
+  });
+  it('translates with neighboring text in one call when enabled in reading settings',async()=>{
+    mocks.data['paperpeek.readerSettings.v1']={translationContext:true};
+    await import('../src/reader');await settle();
+    const node=document.querySelector('.textLayer span')!.firstChild!;
+    const range=document.createRange();range.setStart(node,0);range.setEnd(node,8);
+    getSelection()!.removeAllRanges();getSelection()!.addRange(range);
+    document.dispatchEvent(new KeyboardEvent('keyup',{key:'Shift'}));
+    expect(byId('translateSelection').textContent).toContain('含邻文');
+    expect(mocks.generate).not.toHaveBeenCalled();
+    byId('translateSelection').click();await settle();
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+    expect(mocks.generate.mock.calls[0][0].prompt).toContain('on page 1.');
+    expect(mocks.generate.mock.calls[0][0].prompt).not.toContain('on page 2.');
   });
   it('respects the modifier trigger and still offers keyboard focus access',async()=>{
     mocks.data['paperpeek.readerSettings.v1']={trigger:'alt',openMode:'new-tab',navOpen:false,navWidth:260};

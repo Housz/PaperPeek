@@ -1,4 +1,4 @@
-# Requirements / PRD — PaperPeek v0.1.6
+# Requirements / PRD — PaperPeek v0.1.7
 
 **Status:** accepted initial scope. **Owner:** repository maintainer. **Last updated:** 2026-11-02. Change with a PR when behavior changes.
 
@@ -23,7 +23,7 @@ PaperPeek helps a scientist decide **whether to read** the PDF, understand resea
 
 ## User stories and acceptance
 
-- **P0 PDF:** Given an accessible `arxiv.org/pdf/...` or `arxiv.org/abs/...` tab, clicking Analyze fetches and extracts visible text by PDF page. If parsing fails, show an error and offer local selection. Reject >25MB and textless scans.
+- **P0 PDF:** Given an accessible `arxiv.org/pdf/...` or `arxiv.org/abs/...` tab, clicking Analyze fetches and extracts visible text by PDF page. If parsing fails, show an error and offer local selection. PaperPeek v0.1.7 (#18) accepts up to 500 MiB (524,288,000 bytes) inclusive for all PDF sources and rejects larger files and textless scans.
 - **P0 BYOK:** A new user selects provider, model ID and key and tests the connection. No key is present in source or CI. Default key persistence is session-only; opt-in local persistence is plainly disclosed.
 - **P0 Overview:** After analysis, show TL;DR, research question, method, findings, limitations and keywords in concise Chinese. Separate author claims from verified findings in prompt; never give unsupported numeric paper scores.
 - **P0 Source:** A finding's clickable verified citation only exists if the quoted snippet matches the claimed PDF page. Otherwise visibly label source position unverified. PDF navigation is page-level in Chrome's native viewer.
@@ -39,7 +39,7 @@ PaperPeek helps a scientist decide **whether to read** the PDF, understand resea
 - Model / PDF source text rendered as plain text, not executable HTML.
 - Source PDF and prompt not sent before deliberate user action.
 - No requests to developer-operated services or analytics destinations.
-- Graceful failure for disconnected network, unsupported PDF, model mismatch and pages beyond context cutoff.
+- Overview and each whole-paper question include every extracted page in a single request. On provider-reported context overflow, keep the paper and draft, prompt the user to choose a longer-context model and wait for manual retry. Handle network failures, unsupported PDFs and model mismatches separately.
 - Docs and tests maintained in same PR as feature changes.
 
 ## Unresolved usability questions
@@ -84,6 +84,10 @@ Time to initial paper decision; answer correctness audited against PDF; ratio of
 ## Issue #14 branch extension
 
 The owner subsequently authorized Reading Loop implementation: optional full-tab Reader, verified source navigation and return, explicit selection Ask/Translate in the existing Side Panel. This supersedes the original no-viewer boundary only for this development branch. No default MIME interception, persistent archive, OCR, backend, or release. See the issue and `reading-loop.md` for acceptance, including pending actual browser and human observations.
+
+## Development acceptance for Issues #8, #9, #14 and #15
+
+Follow [ADR 0003](decisions/0003-local-reading-discussions.md) for local discussions and [the Reader workflow](user-guide.md#reader-workflow) for opt-in contextual translation and explicit transfer of one turn. A verified quote requires a matching session, PDF fingerprint, physical page, unique text and reliable geometry. Reader reuse must preserve the latest position on refresh. A model page hint never receives a quote highlight. See [verification](verification.md) for the tested scope.
 
 ## v0.1.6 acceptance — Issue #16 LaTeX rendering
 

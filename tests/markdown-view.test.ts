@@ -4,6 +4,128 @@ import {
   attachPdfPageHints, markdownToSafeHtml, renderMarkdownInto
 } from "../src/lib/markdown-view";
 describe("safe scientific Markdown presentation (issue #7)", () => {
+  it.each([
+    [String.raw`$ x_i + y_i $`, "x_i + y_i"],
+    [String.raw`$ P(x\mid y)$`, String.raw`P(x\mid y)`],
+    [String.raw`$x \leq 1 $`, String.raw`x \leq 1`],
+    [String.raw`\\(\\frac{a}{b}\\)`, String.raw`\frac{a}{b}`],
+    [String.raw`\\[\\nabla_\theta L\\]`, String.raw`\nabla_\theta L`],
+    [String.raw`$\\alpha+\\beta$`, String.raw`\alpha+\beta`],
+    [String.raw`\[\begin{bmatrix} a&b\\c&d\end{bmatrix}\]`,
+      String.raw`\begin{bmatrix} a&b\\c&d\end{bmatrix}`]
+  ])("renders common model output %s with intact TeX", (input, expected) => {
+    const target = document.createElement("div");
+    renderMarkdownInto(target, "参考 " + input + "。");
+    expect(target.querySelector("annotation")?.textContent).toBe(expected);
+    expect(target.querySelector(".katex-error")).toBeNull();
+    target.querySelector(".katex")?.remove();
+    expect(target.textContent?.trim()).toBe("参考 。");
+  });
+
+  it("keeps formulas separate from surrounding prose, adjacent equations and page hints", () => {
+    const target = document.createElement("div");
+    renderMarkdownInto(target, String.raw`目标：$$\mathcal{L}=\sum_i x_i^2$$，见 [PDF p.2]。
+\[a_1\] 与 \[a_2\]。
+$$
+x_1
+$$。
+说明文字。
+$$
+x_2
+$$ [PDF p.3]
+\[
+\sum_i x_i
+\]，其中 \(x\) 是变量。`);
+    expect([...target.querySelectorAll("annotation")].map(a => a.textContent)).toEqual([
+      String.raw`\mathcal{L}=\sum_i x_i^2`, "a_1", "a_2", "x_1", "x_2", String.raw`\sum_i x_i`, "x"
+    ]);
+    expect(target.querySelectorAll(".katex-display")).toHaveLength(6);
+    expect(target.textContent).toContain("说明文字。");
+    expect(target.textContent).toContain("是变量。");
+    attachPdfPageHints(target, 5, vi.fn());
+    expect(target.querySelectorAll("button.page-link")).toHaveLength(2);
+  });
+
+  it("pairs adjacent and spaced dollar formulas without turning separators into math", () => {
+    const target = document.createElement("div");
+    renderMarkdownInto(target, String.raw`$ |x| $，$ (x,y) $，$ \alpha $，$ 0 $。$x_i$$x_j$`);
+    expect([...target.querySelectorAll("annotation")].map(a => a.textContent))
+      .toEqual(["|x|", "(x,y)", "\\alpha", "0", "x_i", "x_j"]);
+  });
+
+  it("keeps a broken opening delimiter from swallowing the next formula", () => {
+    const target = document.createElement("div");
+    renderMarkdownInto(target, String.raw`\[missing close
+下一行 \[x^2\] 和 $y_i$。`);
+    expect([...target.querySelectorAll("annotation")].map(a => a.textContent)).toEqual(["x^2", "y_i"]);
+    expect(target.textContent).toContain("missing close");
+  });
+
+  it("preserves table cells containing absolute values, norms and conditional probability", () => {
+    const target = document.createElement("div");
+    renderMarkdownInto(target, String.raw`| 量 | 表达式 | 注释 |
+| --- | --- | --- |
+| 范数 | $\left\|x\right\|_2 + |y|$ | 备注 |
+| 概率 | \(P(A|B)\) | 保留 |`);
+    expect(target.querySelectorAll("td")).toHaveLength(6);
+    expect([...target.querySelectorAll("td annotation")].map(a => a.textContent))
+      .toEqual([String.raw`\left\|x\right\|_2 + |y|`, "P(A|B)"]);
+    expect(target.querySelector("tbody tr:last-child td:last-child")?.textContent).toBe("保留");
+  });
+
+  it("renders nested math fences and common environments without swallowing code or list items", () => {
+    const target = document.createElement("div");
+    renderMarkdownInto(target, String.raw`~~~ LaTeX
+$$\frac{a}{b}$$
+~~~
+> ~~~tex
+> \[E=mc^2\]
+> ~~~
+
+- 第一项：\begin{cases}x & x>0 \\ -x & x\le0\end{cases}。
+- 第二项：
+  \[
+  \begin{aligned}
+  a&=b\\[4pt]
+  c&=d
+  \end{aligned}
+  \]
+
+\begin{multline}x^2+y^2\\+z^2=1\end{multline}
+
+    \[
+    \alpha+\beta
+    \]
+
+~~~python
+print("$ x_i $")
+~~~`);
+    expect(target.querySelectorAll(".katex-display")).toHaveLength(6);
+    expect(target.querySelectorAll("li .katex")).toHaveLength(2);
+    expect(target.querySelector("blockquote .katex")).not.toBeNull();
+    expect(target.querySelector("pre code")?.textContent).toContain('print("$ x_i $")');
+    expect(target.querySelector(".katex-error")).toBeNull();
+  });
+
+  it("keeps prices, escapes, ordinary backticks and literal examples intact", () => {
+    const target = document.createElement("div");
+    renderMarkdownInto(target, String.raw`价格 $5 和 $10，或 $ 20 and $ 30。转义 \$x\$。`
+      + " `$ x^2 $` `\\[a\\]`\n\n~~~text\n| A | B |\n|---|---|\n| $|x|$ | y |\n~~~");
+    expect(target.querySelectorAll(".katex")).toHaveLength(0);
+    expect(target.querySelector(".katex-error")).toBeNull();
+    expect(target.querySelectorAll("code")).toHaveLength(3);
+    expect(target.querySelector("pre code")?.textContent).toContain("$|x|$");
+  });
+
+  it("renders scientific aliases and leaves unsafe extended math inert", () => {
+    const target = document.createElement("div");
+    renderMarkdownInto(target, String.raw`\[\norm{x}_2 + \abs{y} + \diag(A)+\sgn(t)+\mathbbm{1}\]
+说明：$$\href{javascript:alert(1)}{click}$$
+\[ \includegraphics{https://invalid.example/a.png} \]。`);
+    expect(target.querySelector(".katex-html")?.textContent).not.toMatch(/\\(?:norm|abs|diag|sgn|mathbbm)/);
+    expect(target.querySelector("a, script, img, iframe")).toBeNull();
+  });
+
   it("renders headings, emphasis, lists, tables and fenced code", () => {
     const container = document.createElement("div");
     renderMarkdownInto(container,

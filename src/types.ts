@@ -1,4 +1,5 @@
 export type Provider = "gemini" | "openai" | "deepseek";
+export type ReasoningEffort = "low" | "medium" | "high" | "xhigh";
 
 export interface PaperPage { page: number; text: string }
 export interface Paper {
@@ -29,6 +30,7 @@ export interface ChatMessage { role: "user" | "assistant"; text: string; citatio
 export interface Settings {
   provider: Provider;
   model: string;
+  reasoningEffort?: ReasoningEffort;
   rememberKey: boolean;
 }
 export const DEFAULT_MODELS: Record<Provider, string> = {

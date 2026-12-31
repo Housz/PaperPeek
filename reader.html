@@ -27,7 +27,8 @@
 <section id="localPanel" hidden role="dialog" aria-modal="false" aria-labelledby="localTitle" tabindex="-1">
   <header class="local-header"><strong id="localTitle">询问这段</strong><button id="localClose" aria-label="收起局部对话" title="收起，不删除对话">×</button></header>
   <details class="local-source"><summary id="localSourceLabel">原文</summary><blockquote id="localQuote"></blockquote></details>
-  <p class="privacy-note">发送仅包含选文与此局部对话，不含主对话或全文。提问后自动保存本机；翻译需点击保存。可随时删除，不跨设备同步。</p>
+  <p class="privacy-note">默认只发送选文和本段对话，不含主对话。提问后自动保存到本机，翻译可手动保存。</p>
+  <div id="localContext" hidden><button id="localRetranslate" type="button" aria-describedby="localContextNote">结合邻文重译</button><span id="localContextNote" class="privacy-note">额外发送选区前后各最多 1,200 字符，仅用于本次翻译。</span></div>
   <div id="localMessages" aria-label="局部对话内容"></div>
   <p id="localStatus" role="status" aria-live="polite"></p>
   <form id="localForm"><label class="sr-only" for="localQuestion">关于选文的问题</label><textarea id="localQuestion" maxlength="3000" rows="2" placeholder="关于这段文字，你想问什么？"></textarea><div class="local-actions"><button id="localSend" type="submit">发送</button><button id="localStop" type="button" hidden>停止</button><button id="localRetry" type="button" hidden>重试</button><button id="localSave" type="button" hidden>保存讨论</button><button id="localCopy" type="button" title="复制最新回答">复制</button><button id="localCite" type="button" title="仅将原文加入主对话草稿">引用原文</button><button id="localDelete" type="button">删除讨论</button></div></form>

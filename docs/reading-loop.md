@@ -1,5 +1,9 @@
 # Reading Loop — v0.1.6 inclusion and verification
 
+For v0.1.7 see the [2026-12-31 verification report](verification.md) and [workflow review](reading-experience.md). Historical execution restrictions below refer to earlier environments.
+
+The current implementation routes evidence, chat page hints and citation cards through one Reader session. The native URL fragment remains useful for recognizing documents when a user navigates in Chrome. PaperPeek does not depend on a viewer honoring repeated `#page=` changes. The explicit source action retains the original HTML or PDF. A failed fetch offers local re-selection, with a fingerprint check before applying any anchor.
+
 The Issue #14 source ↔ AI Reading Loop is included in the v0.1.6 experimental release. The native Chrome PDF path remains the default; PaperPeek Reader is opt-in. Release inclusion does not imply that the numerical navigation targets, real desktop Chrome behavior, publisher compatibility or human usability checks have passed.
 
 ## Intended acceptance matrix

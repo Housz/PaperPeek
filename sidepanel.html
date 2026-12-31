@@ -141,6 +141,12 @@
           <input id="modelInput" type="text" autocomplete="off" spellcheck="false" placeholder="模型 ID" hidden/>
           <p id="modelHint" class="field-note" role="status" aria-live="polite">模型可用性以当前服务商 API 为准。</p>
 
+          <label for="reasoningEffort" id="reasoningLabel" hidden>推理强度</label>
+          <select id="reasoningEffort" aria-describedby="reasoningHint" hidden disabled>
+            <option value="">模型默认</option>
+          </select>
+          <p id="reasoningHint" class="field-note" hidden>较高的推理强度可能增加等待时间和费用。</p>
+
           <label for="keyInput">API Key</label>
           <input id="keyInput" type="password" required autocomplete="off" spellcheck="false" placeholder="输入当前服务商的 API Key"/>
           <label class="checkbox-line">
@@ -159,6 +165,8 @@
           <label for="readerTrigger">划词菜单触发方式</label>
           <select id="readerTrigger"><option value="direct">选中文字后显示</option><option value="alt">完成选区时按住 Alt</option><option value="ctrl">完成选区时按住 Ctrl</option></select>
           <p class="field-note">仅显示工具条，不自动调用 AI。Alt / Ctrl 可能与系统快捷键冲突。</p>
+          <label class="checkbox-line"><input id="readerTranslationContext" type="checkbox"/><span>划词翻译时结合邻文</span></label>
+          <p class="field-note">开启后，点击「译」会在同一次请求中额外发送选区前后各最多 1,200 字符，帮助判断术语含义。</p>
           <label for="readerOpenMode">PaperPeek 阅读器打开方式</label>
           <select id="readerOpenMode"><option value="new-tab">新标签页（保留来源）</option><option value="current-tab">当前标签页</option></select>
           <button type="submit" class="button button-secondary">保存阅读设置</button>

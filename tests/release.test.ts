@@ -34,8 +34,11 @@ function extractRunBlocks(source: string): string[] {
 
 describe("GitHub Release publishing contract", () => {
   it("keeps the release version consistent in both manifests", () => {
-    expect(pkg.version).toBe("0.1.6");
+    expect(pkg.version).toBe("0.1.7");
     expect(manifest.version).toBe(pkg.version);
+    const lock = JSON.parse(file("package-lock.json"));
+    expect(lock.version).toBe(pkg.version);
+    expect(lock.packages[""].version).toBe(pkg.version);
   });
 
   it("publishes only from main or manual dispatch with scoped permissions", () => {
@@ -78,7 +81,7 @@ describe("GitHub Release publishing contract", () => {
     expect(workflow).toContain("docs/releases/");
     expect(file("package.json")).toContain('"@mdit/plugin-katex": "1.2.1"');
     expect(file("package.json")).toContain('"katex": "0.19.1"');
-    expect(file("docs/releases/v0.1.6.md")).toContain("PaperPeek-v0.1.6-chrome.zip");
+    expect(file(`docs/releases/v${pkg.version}.md`)).toContain(`PaperPeek-v${pkg.version}-chrome.zip`);
   });
 
   it("contains each publish/verify/status step exactly once", () => {

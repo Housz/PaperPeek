@@ -20,7 +20,7 @@ describe("single-header reader UI contract", () => {
       "pasteUrlInput", "pasteUrlForm", "fileAccessHint", "fileAccessBtn",
       "overviewEmpty", "overviewContent", "chatHistory", "promptSuggestions",
       "presetList", "askInput", "askBtn", "cardText", "cardPreview", "cardModeBtn", "copyBtn", "downloadBtn",
-      "settingsToggle", "providerInput", "modelSelect", "modelInput",
+      "settingsToggle", "providerInput", "modelSelect", "modelInput", "reasoningEffort", "reasoningHint",
       "refreshModelsBtn", "modelHint", "keyInput", "rememberInput", "clearKeyBtn"
     ]) expect(ids).toContain(id);
   });

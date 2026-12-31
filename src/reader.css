@@ -3,6 +3,14 @@
 .textLayer{--min-font-size:1;--text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size));--min-font-size-inv:calc(1 / var(--min-font-size));--scale-round-x:1px;--scale-round-y:1px}
 .textLayer>:not(.markedContent),.textLayer .markedContent span:not(.markedContent){--font-height:0;font-size:calc(var(--text-scale-factor) * var(--font-height));--scale-x:1;--rotate:0deg;transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv))}
 .textLayer .markedContent{display:contents}.textLayer[data-main-rotation="90"]{transform:rotate(90deg) translateY(-100%)}.textLayer[data-main-rotation="180"]{transform:rotate(180deg) translate(-100%,-100%)}.textLayer[data-main-rotation="270"]{transform:rotate(270deg) translateX(-100%)}
+/* Keep jump feedback and controls visible when zoom or rotation moves the source off screen. */
+#status { position: sticky; top: var(--toolbar-height, 51px); z-index: 7; }
+#selectionActions { flex-wrap: wrap; overflow: auto; }
+.discussion-marker { user-select: none; }
+#localPanel .local-header { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+#localPanel #localMessages:not(:empty) { min-height: 84px; }
+.local-share, #localRetranslate { padding: 4px 8px; min-height: 28px; font-size: 12px; color: var(--focus); }
+#localContextNote { margin-left: 6px; }
 /* Reading navigation and local AI surfaces (#15). */
 :root{--nav-width:260px}
 #navigation{position:fixed;left:0;top:90px;bottom:0;width:var(--nav-width);z-index:8;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;box-shadow:1px 0 4px #0001}

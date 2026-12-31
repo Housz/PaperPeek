@@ -46,7 +46,11 @@ function normalize(text: string): { text: string; starts: number[]; ends: number
       if (/\s/u.test(c)) {
         if (result.endsWith(" ")) { ends[ends.length - 1] = end; continue; }
         result += " "; starts.push(i); ends.push(end);
-      } else { result += c; starts.push(i); ends.push(end); }
+      } else {
+        result += c;
+        // String.indexOf and DOM Range use UTF-16 offsets, including surrogate pairs.
+        for (let unit = 0; unit < c.length; unit++) { starts.push(i); ends.push(end); }
+      }
     }
     i = end;
   }
@@ -75,9 +79,10 @@ export function resolveAnchor(anchor: PdfAnchor, page: AnchorPage): AnchorResolu
     return fallback(anchor.verification === "model-hint" ? "模型提供的页码线索；未验证具体段落。" : "已定位 PDF 页面；未能定位具体段落。");
   const normalized = normalize(page.text);
   const quote = normalize(anchor.exactQuote).text.trim();
-  // First literal matching, then equivalent Unicode/whitespace/hyphenation only.
-  let ranges = occurrences(page.text, anchor.exactQuote).map(start => [start, start + anchor.exactQuote!.length] as [number, number]);
-  if (!ranges.length) ranges = occurrences(normalized.text, quote).map(start => [normalized.starts[start], normalized.ends[start + quote.length - 1]]);
+  // Count normalized duplicates even when one occurrence also matches literally.
+  // Otherwise a wrapped selection can jump to an unrelated unwrapped occurrence.
+  let ranges = occurrences(normalized.text, quote).map(start =>
+    [normalized.starts[start], normalized.ends[start + quote.length - 1]] as [number, number]);
   if (ranges.length > 1 && (anchor.prefix || anchor.suffix)) {
     const prefix = normalize(anchor.prefix || "").text.trim();
     const suffix = normalize(anchor.suffix || "").text.trim();

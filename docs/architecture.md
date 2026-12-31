@@ -1,4 +1,4 @@
-# PaperPeek technical architecture — v0.1.6
+# PaperPeek technical architecture — v0.1.7
 
 **Status:** code implemented, real website compatibility still under manual verification.
 
@@ -15,7 +15,7 @@ flowchart TD
     Probe --> Source
     File[Explicit local file picker] --> Parse[PDF.js in trusted Side Panel]
     Source --> Permission[Host / file permission gates]
-    Permission --> Fetch[PDF download <=25MB]
+    Permission --> Fetch[PDF download up to 500 MiB]
     Fetch --> Parse
     Parse --> Paper[Transient page-indexed document]
     Paper --> Prompt[Versioned scholarly prompts]
@@ -44,11 +44,15 @@ flowchart TD
 
 `lib/storage.ts` stores a v2 selected provider + independent per-provider model/persist preferences in Chrome local storage. Keys are in per-provider session storage by default; the optional persisted map is local-only. One-time migration reads old `paperpeek.settings` and old key for **that provider only**, then deletes legacy entries. Clear-key operates per provider. No backend or PaperPeek account.
 
+`lib/reasoning.ts` lists supported OpenAI Chat Completions models and levels, including dated snapshots. The optional `reasoningEffort` belongs to the provider's saved model profile. Existing profiles use the model default. The storage and request layers validate the choice independently. The adapter omits `reasoning_effort` for the default, unsupported IDs or levels, and other providers. Review the [OpenAI reasoning guide](https://developers.openai.com/api/docs/guides/reasoning) when updating this list.
+
 ## Scientific prompts and data
 
 `lib/prompts.ts`: versioned first-party prompt registry, shared bilingual terminology + source fidelity instructions, structured overview, bounded-history Q&A. The paper appears as explicitly marked **untrusted input**. Local file paths are omitted. `lib/digest.ts` only verifies an exact normalized quote on a claimed physical PDF page; semantic correctness still requires researcher review. `lib/markdown.ts` exports the same digest to a portable MD.
 
-**Known performance limits:** 25 MiB max fetched PDF, 125k text characters for model context, 90s model timeout, non-streaming response, no RAG/OCR, no image-based figure explanation yet.
+**Whole-paper input (#18)** The extension accepts files up to 500 MiB and fingerprints the full file. PDF.js extracts text through the last page. Each overview or Side Panel question includes all extractable text and physical page markers in a single request. Reader selection discussions and translations keep their narrower scope. Large files can require substantially more memory than their file size.
+
+The provider determines whether the prompt fits. The adapter recognizes context errors from codes and messages and shows a fixed, safe model-switch hint. A generic HTTP 413 indicates an oversized request. There is no local token estimate, automatic retry, chunking or partial submission. Generation keeps its 90s timeout.
 
 ## UI / modules
 
@@ -85,15 +89,17 @@ Issue #11 icons live in `public/icons/` and are copied by Vite into `dist/icons/
 
 ## Reading Loop development (#14)
 
-See [Reading Loop](reading-loop.md) and [ADR](decisions/0002-reading-loop.md). The Reader is a separate extension page, not a second chatbot. Side Panel parses the explicitly chosen PDF and hashes original bytes; background binds a new random readingSessionId and synthetic workspace ID to source/Reader tab IDs. SHA-256 documentId detects changed bytes even at the same URL. Source navigation detaches the old session without overwriting its still-open Reader. Last associated tab closure removes transient state.
+See [Reading Loop](reading-loop.md) and [the local discussions decision](decisions/0003-local-reading-discussions.md). The Side Panel parses the chosen PDF and hashes the original bytes. Background binds a random reading session and synthetic workspace ID to the source and Reader tabs. The document fingerprint detects changed bytes at the same URL. Source navigation detaches the old session while preserving its open Reader. Closing the last associated tab removes transient state.
 
-Reader fetches public/permissioned source without cookies, or requests locally imported bytes from the live panel. Bytes remain only in memory; missing local bytes require reselecting the same-content PDF. The expected hash is checked before render or navigation. PDF.js canvas/text layers render near the viewport; search/outline never contact AI. Exact quote matching is deterministic and ambiguous or geometry-incomplete anchors fall back to a physical page.
+Reader fetches authorized sources without cookies. For manually selected files, the live panel keeps up to three temporary extension-owned object URLs. Only the registered Reader for the matching document receives the URL. Neither the URL nor the bytes enter extension storage. Eviction or panel closure releases the reference. If unavailable, the user can reselect the same file. Reader verifies the full PDF fingerprint before rendering or navigation. PDF.js canvas and text layers render near the viewport. Search and outline never contact AI. Ambiguous or geometry-incomplete anchors fall back to a physical page.
 
-Selection messages are checked against the registered Reader tab/session/document. Ask creates an editable selected-quote draft; Translate uses `lib/translation.ts` with bounded neighboring page context, not full-paper context. AI results update their originating workspace and never the currently focused paper by assumption.
+Reader startup consumes an initial anchor once. A live Reader acknowledges each jump directly, including a jump queued while PDF.js is loading. Reload restores the saved position. Range geometry uses UTF-16 offsets and normalized quote matching with two-sided context. Navigation clears temporary highlights independently of saved markers.
+
+Background checks selection messages against the registered Reader tab, session and document. Explicit transfer of one local turn sends editable `draftText` separately from the original selection. The Side Panel claims requests by ID and appends them to the originating workspace. Only explicit translation can include neighboring excerpts. See [the prompt contract](prompts.md).
 
 ## Shared LaTeX/Markdown presentation (v0.1.6, Issue #16)
 
-`src/lib/markdown-view.ts` is the single presentation boundary for untrusted Markdown and math. `markdown-it` plus `@mdit/plugin-katex` renders common inline/display delimiters and math fences; KaTeX JS, CSS and WOFF2 fonts are bundled locally by Vite. No external CDN or math network service is used.
+`src/lib/markdown-view.ts` is the single presentation boundary for untrusted Markdown and math. `src/lib/markdown-math.ts` protects math pipes before Markdown table splitting, pairs individual delimiters and normalizes math fences for the KaTeX renderer supplied by `@mdit/plugin-katex`. These changes apply to preview tokens only. KaTeX JS, CSS and WOFF2 fonts are bundled locally by Vite. No external CDN or math network service is used.
 
 Render paths:
 - Side Panel AI chat messages (both user and assistant);

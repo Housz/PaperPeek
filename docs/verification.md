@@ -1,4 +1,50 @@
-# Verification report — v0.1.6 (updated 2026-12-17)
+# Verification report
+
+## Reader follow-up for #8, #9, #14 and #15 (2026-12-31, local development)
+
+Strict TypeScript checks, production build and whitespace checks passed. Vitest passed 221 tests in 22 files. The Windows-only skip was covered by separately checking all six release workflow shell blocks in Git Bash. The existing Vite bundle-size warning remains.
+
+The tested build used Windows and headless Chrome for Testing 151 with disposable profiles and the unpacked MV3 extension. The final runs used synthetic documents and provider replies, with external DNS disabled. No provider credentials or live model calls were needed.
+
+| Test | Observed result |
+|---|---|
+| Physical page alignment | All 12 target canvases rendered near the top of the viewport. |
+| Exact quote geometry | Highlights intersected the text layer on 14/14 predefined targets, one visible footer on each of 12 pages and one quote in each column of page 3. A separate verified finding hit its quote after zoom and rotation. |
+| Fallback and return | Repeated text, cross-page selections and model hints had no exact highlight. Return restored horizontal and vertical position, zoom and rotation. Refresh used the saved location. |
+| Interaction | Local Ask waited for submission. The selected turn and source card joined the existing main draft without sending. Only opted-in translation included neighbors. Alt+Q, Escape, Ctrl+F and Ctrl+wheel passed. |
+| Layout | 300/360/450 px tab-based panel widths, a 360 px Reader, high DPI and dark mode were exercised. The narrow Reader reports the targeted sheet even when the preceding sheet is partially visible. |
+| Isolation and lifetime | Independent sources with the same URL retained separate drafts. Switching tabs during translation, Back/Forward and source return passed. A profile restart kept one saved question and cleared session storage. |
+| Native container | A separate Chrome SIDE_PANEL test preserved the native PDF, transferred a mouse-drag selection, closed and reopened the panel, retained the quote through a simulated HTTP 403, refused unrelated PDF bytes, recovered with the matching file and returned to source. |
+
+The measurements apply to the bundled fixtures. They do not establish population-wide accuracy. Manual acceptance remains open for publisher and third-party viewer combinations, macOS shortcuts, screen readers, live translation quality and the proposed 3–5 reader observation. See [test commands](testing.md) and [brand review](branding/provider-icons.md). No release was created.
+
+## Side Panel LaTeX rendering (local development build, 2026-12-31)
+
+TypeScript and the production build passed. Vitest passed 214 tests across 21 files, with one Windows skip covered separately by Git Bash syntax checks on all six workflow blocks.
+
+In a temporary Chromium profile, the built Side Panel page in an extension tab rendered 10 formulas in a synthetic answer and five each in Overview and Card preview. The page hint remained clickable, the card source retained its original TeX, and KaTeX fonts loaded locally. At widths of 300, 360 and 450 px an oversized display equation scrolled horizontally inside its own box. These tests used synthetic inputs without a live provider.
+
+## OpenAI reasoning effort (local development build, 2026-12-31)
+
+TypeScript and the production build passed. Vitest passed 200 tests across 21 files. The one Windows skip was covered separately by Git Bash syntax checks on all six workflow blocks.
+
+An isolated Chromium profile loaded the built Side Panel page in an extension tab at 300, 360 and 450 px. Intercepted model tests confirmed the default omitted the field, Astra retained `xhigh` after save and reload, GPT-4.1 mini hid the control and omitted the field, and Luna sent `low` then omitted the field when reset. The model list and generation endpoints were mocked. Live model acceptance and reasoning quality were outside this check.
+
+## Issue #18 · Full text and model context (local development build, 2026-12-31)
+
+TypeScript and the production build passed. Vitest passed 192 tests across 21 files, including mocked OpenAI, DeepSeek and Gemini requests and error responses. One test was skipped on Windows. All six workflow shell blocks passed the equivalent syntax check with Git Bash.
+
+Chrome for Testing 151 loaded the unpacked build with a temporary profile and the Side Panel page in an extension tab. A synthetic 500 MiB PDF contained 43 pages of text and images. The intercepted overview and question requests each contained every page marker and all 2,064 numbered lines in order. Both prompts exceeded 220,000 characters. Each simulated context rejection showed the model-switch hint. After changing models in Settings, manual retries used the new model, retained the same full text and included the question only once. Reader opened the last page without generating another request.
+
+The 500 MiB run used a mocked DeepSeek endpoint. In a separate live OpenAI test, the harness forwarded the extension's request bodies with authentication added outside Chrome. GPT-6 Luna accepted the overview and question for a 43-page synthetic PDF and recovered the unique final-page label after character 151,000. GPT-4o mini rejected a longer input with HTTP 400 and a context error. The panel displayed the model-switch hint and enabled manual retry. Native Side Panel lifecycle and general answer quality were not assessed.
+
+## Issue #18 · 500 MiB file limit (local development build, 2026-12-31)
+
+On Windows with Node 22.20, TypeScript and the production build passed. Vitest passed 173 tests across 21 files. The Windows-only skip was checked separately with Git Bash (`bash -n` passed on all six release scripts).
+
+Headless Chrome for Testing 151 loaded the unpacked extension in a temporary profile. Synthetic 43-page PDFs with uncompressed images passed at 55 and 500 MiB via the file picker and 32 MiB via a simulated arXiv response. Each produced one intercepted overview request containing first and last page text. Reader rendered the first page and exposed the last page text. Both pickers rejected 500 MiB plus one byte without another request. The existing Reader document remained open.
+
+The test used an extension tab for `sidepanel.html` and a mock provider. Native Side Panel lifecycle, live APIs, publisher downloads and memory limits on other machines remain unverified. No release was made.
 
 ## v0.1.6 release verification — PASS
 

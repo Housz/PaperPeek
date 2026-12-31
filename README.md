@@ -4,15 +4,21 @@
 
 PaperPeek 是一个面向科研人员的 Chrome 侧边栏扩展，帮助理解**当前的一篇 PDF 论文**，快速判断研究价值、向论文提问，并导出便于回顾与 AI 再利用的简短 Markdown 论文卡片。
 
-> Status: **v0.1.6 experimental MVP**. Public arXiv PDFs are the primary test target. Not a PDF replacement, citation manager, archive or multi-paper knowledge base.
+> **[PaperPeek v0.1.7 预发布版](https://github.com/Housz/PaperPeek/releases/tag/v0.1.7)** · [下载 Chrome 安装包](https://github.com/Housz/PaperPeek/releases/download/v0.1.7/PaperPeek-v0.1.7-chrome.zip) · [SHA-256 校验文件](https://github.com/Housz/PaperPeek/releases/download/v0.1.7/SHA256SUMS.txt)
 
 ## Reading Loop（Issue #14 / #15）
 
-v0.1.6 includes the opt-in **PaperPeek Reader**: a controllable PDF.js reading surface with page navigation, search, zoom, outline, text selection, evidence anchors, return-to-reading-position, local Ask/Translate discussions and Cite-to-main-draft. The original webpage/native PDF workflow remains available; PaperPeek does not silently take over every PDF. Reader/source tabs share an explicit reading session, while independently opened same-URL tabs remain isolated. See [Reading Loop design](docs/reading-loop.md), [reading experience](docs/reading-experience.md), and [verification](docs/verification.md).
+可在「阅读设置」中开启「划词翻译时结合邻文」，也可以只对一段使用「结合邻文重译」。局部回答下方的「将本轮问答加入主草稿」会追加这一轮和原文引用，确认发送前可以编辑。详见[阅读指南](docs/user-guide.md#reader-workflow)。
+
+v0.1.7 includes the opt-in **PaperPeek Reader**: a controllable PDF.js reading surface with page navigation, search, zoom, outline, text selection, evidence anchors, return-to-reading-position, local Ask/Translate discussions and Cite-to-main-draft. The original webpage/native PDF workflow remains available; PaperPeek does not silently take over every PDF. Reader/source tabs share an explicit reading session, while independently opened same-URL tabs remain isolated. See [Reading Loop design](docs/reading-loop.md), [reading experience](docs/reading-experience.md), and [verification](docs/verification.md).
 
 Developer install: `npm ci` → `npm run check && npm test && npm run build`, then load `dist/` in a separate Chrome test profile.
 
-## Current features (v0.1.6)
+**大文件与全文阅读（#18）** 支持最大 500 MiB 的 PDF，已取消 125,000 字符上限。概览和每次全文提问都会一次发送所有页面可提取的正文及页码，不分段、不截断。PDF 原文件和图片不会发送给模型。
+
+配置 API Key 后，在侧边栏选择本地 PDF 会自动开始分析。长文档每次请求的用量和费用可能较高。服务商报告上下文超限时，插件会提示切换到支持更长上下文的模型，保留已加载的论文和提问草稿，等待手动重试。
+
+## Current features (v0.1.7)
 
 - **Markdown 与公式排版（修复 #7 / #16）**：AI 解读、Reader 局部问答/翻译、论文概览和 Paper Card 支持标题、粗体、列表、表格、代码及常见 LaTeX 公式；仍可查看/复制/保存原始 Markdown。
 - **正式浏览器图标（完成 #11）**：使用用户已提供的侧眼纸张角色 PNG，包含 16/32/48/128px 透明图标，支持 Chrome 工具栏和扩展管理页。
@@ -31,7 +37,7 @@ Developer install: `npm ci` → `npm run check && npm test && npm run build`, th
 
 **Session note:** 标签页关闭前，已完成的分析会保留在当前 Chrome 会话内。浏览器重启、扩展重新加载或更新会清除 `chrome.storage.session`；本功能不是永久文献归档。
 
-**Known limitations:** 对登录/POST/blob 等来源无法保证直接获取；只支持有可提取文本的 PDF；双栏和 PDF 原文公式提取可能混乱；KaTeX 覆盖常见 LaTeX，但不保证支持所有自定义宏或专业宏包；文本输入截断上限 125,000 字符；普通问答中的页码是模型建议、**尚未做引文校验**；原生 PDF Viewer 无法由扩展精确高亮；不支持图表框选、OCR、多论文和知识库同步。API 可用性取决于用户密钥、所选模型和供应商政策。
+**Known limitations:** 对登录/POST/blob 等来源无法保证直接获取；只支持有可提取文本的 PDF；双栏和 PDF 原文公式提取可能混乱；KaTeX 覆盖常见 LaTeX，但不保证支持所有自定义宏或专业宏包；普通问答中的页码是模型建议、**尚未做引文校验**；原生 PDF Viewer 无法由扩展精确高亮；不支持图表框选、OCR、多论文和知识库同步。API 可用性取决于用户密钥、所选模型和供应商政策。
 
 ## 下载与安装（GitHub Releases）
 
@@ -61,6 +67,7 @@ npm run build
 
 1. 点击 PaperPeek 图标，在侧边栏右上角设置中选择服务商、配置 API Key 和模型。
 2. 对 **DeepSeek / OpenAI** 可刷新官方模型列表并测试模型；可选勾选“在此设备保存 Key”，默认只保存到浏览器会话。Gemini 暂为手动模型 ID。
+   - 选择支持的 OpenAI 模型后，可在「推理强度」中保留「模型默认」，或选择低、中、高，部分模型还提供超高。切换模型时会恢复默认。保存后，概览、全文问答及 Reader 的讨论和翻译共用该设置。较高档位可能增加等待时间和费用。
 3. 在 Chrome 中打开本地或在线 PDF；未识别时点击顶部**重新检测**，必要时从多候选中选择或粘贴 HTTPS PDF 地址，随后**分析**。本地 file:// 需在扩展详情中开启文件访问权限。
 4. 在**概览 / 提问**中阅读和追问；讲解类问题由提问页的快捷入口发起。打开**卡片**复制 Markdown 或下载 `.md` 文件。
 5. 解析失败时，可以点击**选择 PDF**手动选择文件。

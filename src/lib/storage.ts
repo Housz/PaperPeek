@@ -1,8 +1,9 @@
 import type { Provider, Settings } from "../types";
 import { DEFAULT_MODELS, PROVIDERS } from "../types";
+import { validEffort } from "./reasoning";
 
 export interface Credentials extends Settings { apiKey: string }
-interface StoredProfile { model: string; rememberKey: boolean }
+type StoredProfile = Omit<Settings, "provider">;
 interface StoredState {
   selected: Provider;
   profiles: Partial<Record<Provider, StoredProfile>>;
@@ -29,17 +30,21 @@ function keyMap(value: unknown): Partial<Record<Provider, string>> {
   }
   return result;
 }
+function normalizeProfile(provider: Provider, value: unknown): StoredProfile {
+  const profile = object(value);
+  const model = typeof profile.model === "string" && profile.model.trim()
+    ? profile.model.trim() : DEFAULT_MODELS[provider];
+  return {
+    model, rememberKey: profile.rememberKey === true,
+    reasoningEffort: validEffort(provider, model, profile.reasoningEffort)
+  };
+}
 function readState(value: unknown): StoredState {
   const data = object(value);
   const rawProfiles = object(data.profiles);
   const profiles: StoredState["profiles"] = {};
   for (const provider of PROVIDERS) {
-    const profile = object(rawProfiles[provider]);
-    profiles[provider] = {
-      model: typeof profile.model === "string" && profile.model.trim()
-        ? profile.model : DEFAULT_MODELS[provider],
-      rememberKey: profile.rememberKey === true
-    };
+    profiles[provider] = normalizeProfile(provider, rawProfiles[provider]);
   }
   return { selected: validProvider(data.selected) ? data.selected : "deepseek", profiles };
 }
@@ -81,9 +86,7 @@ async function stateWithMigration(): Promise<StoredState> {
 export async function loadCredentials(provider?: Provider): Promise<Credentials> {
   const state = await stateWithMigration();
   const target = provider || state.selected;
-  const config = state.profiles[target] || {
-    model: DEFAULT_MODELS[target], rememberKey: false
-  };
+  const config = state.profiles[target] || normalizeProfile(target, {});
   const [local, session] = await Promise.all([
     chrome.storage.local.get(LOCAL_KEYS),
     chrome.storage.session.get(SESSION_KEYS)
@@ -92,8 +95,7 @@ export async function loadCredentials(provider?: Provider): Promise<Credentials>
   const temporary = keyMap(session[SESSION_KEYS]);
   return {
     provider: target,
-    model: config.model || DEFAULT_MODELS[target],
-    rememberKey: config.rememberKey,
+    ...config,
     apiKey: temporary[target] || (config.rememberKey ? durable[target] || "" : "")
   };
 }
@@ -101,10 +103,7 @@ export async function loadCredentials(provider?: Provider): Promise<Credentials>
 export async function saveCredentials(input: Credentials): Promise<void> {
   const state = await stateWithMigration();
   state.selected = input.provider;
-  state.profiles[input.provider] = {
-    model: input.model.trim() || DEFAULT_MODELS[input.provider],
-    rememberKey: input.rememberKey
-  };
+  state.profiles[input.provider] = normalizeProfile(input.provider, input);
   const [local, session] = await Promise.all([
     chrome.storage.local.get(LOCAL_KEYS),
     chrome.storage.session.get(SESSION_KEYS)

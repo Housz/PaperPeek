@@ -1,8 +1,10 @@
-import type { Provider } from "../types";
+import type { Provider, ReasoningEffort } from "../types";
+import { validEffort } from "./reasoning";
 
 export interface GenerateRequest {
   provider: Provider;
   model: string;
+  reasoningEffort?: ReasoningEffort;
   apiKey: string;
   prompt: string;
   json?: boolean;
@@ -42,14 +44,39 @@ export function providerRequest(req: GenerateRequest): {
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + req.apiKey },
       body: JSON.stringify({
         model,
+        reasoning_effort: validEffort(req.provider, model, req.reasoningEffort),
         messages: [{ role: "user", content: req.prompt }]
       })
     }
   };
 }
 
+// Inspect only error metadata. Provider messages can echo credentials or paper text.
+function checkContextLimit(payload: unknown): void {
+  const error = (payload as { error?: unknown } | null)?.error ?? payload;
+  const info = error as Record<string, unknown> | null;
+  const codes = [info?.code, info?.type, info?.status];
+  if (Array.isArray(info?.details)) {
+    for (const detail of info.details) codes.push(detail?.reason);
+  }
+  const message = typeof error === "string" ? error : info?.message;
+  const knownCode = codes.some(code => typeof code === "string" &&
+    /^(?:(?:max_)?context_(?:length|window|limit)_exceeded|(?:input|prompt)_too_long|input_token_limit_exceeded)$/i.test(code));
+  const overLimit = typeof message === "string" && (
+    /max(?:imum)? context (?:length|window)/i.test(message) ||
+    /context (?:length|window|limit) (?:has been )?exceeded/i.test(message) ||
+    /(?:exceed\w*|longer than).{0,60}context (?:window|length|limit)/i.test(message) ||
+    /(?:prompt|input) (?:is )?too long/i.test(message) ||
+    /(?:prompt|input).{0,80}exceeds? (?:the )?(?:max(?:imum)? (?:number of )?(?:input )?tokens?|token limit)/i.test(message) ||
+    /(?:上下文|输入文本).{0,20}(?:过长|超出|超过)|(?:超出|超过).{0,20}上下文/.test(message)
+  );
+  if (knownCode || overLimit)
+    throw new Error("本次请求超出了当前模型的上下文长度上限。请在设置中切换到支持更长上下文的模型后重试。");
+}
+
 export function responseText(provider: Provider, payload: unknown): string {
   const data = payload as Record<string, any> | null;
+  if (data?.error) checkContextLimit(data);
   const text = provider === "gemini"
     ? data?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("")
     : data?.choices?.[0]?.message?.content;
@@ -113,6 +140,7 @@ export async function listModels(
 export function providerError(status: number, operation: "model-list" | "generation"): Error {
   if (status === 401 || status === 403) return new Error("API Key 无效或没有当前操作的权限（" + status + "）。");
   if (status === 429) return new Error("请求过于频繁或 API 配额不足（429）。");
+  if (status === 413) return new Error("请求体超过模型服务的大小限制（413）。请切换服务商后重试。");
   if (status === 404) return new Error(operation === "model-list"
     ? "模型列表接口未找到（404），请检查当前服务商。"
     : "模型不可用（404）：请刷新官方模型列表并重新选择模型 ID。");
@@ -129,7 +157,15 @@ export async function generateText(
   const timeout = setTimeout(() => controller.abort(), 90_000);
   try {
     const res = await fetcher(url, { ...init, signal: controller.signal });
-    if (!res.ok) throw providerError(res.status, "generation");
+    if (!res.ok) {
+      if ([400, 413, 422].includes(res.status)) {
+        const body = await res.text().catch(() => "");
+        let payload: unknown;
+        try { payload = JSON.parse(body); } catch { payload = body; }
+        checkContextLimit(payload);
+      }
+      throw providerError(res.status, "generation");
+    }
     return responseText(req.provider, await res.json());
   } catch (error) {
     if (controller.signal.aborted) throw new Error("模型请求超时，请尝试较短的论文或换一个模型。");

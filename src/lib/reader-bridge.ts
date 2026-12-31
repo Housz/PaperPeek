@@ -2,7 +2,13 @@ import type { PdfAnchor, ReadingSelection, ReadingSession, ReadingPosition } fro
 export const selectionKey = (id: string) => 'paperpeek.readerSelection.' + id;
 export const positionKey = (id: string) => 'paperpeek.readerPosition.' + id;
 export const anchorKey = (id: string) => 'paperpeek.readerAnchor.' + id;
-export interface SelectionRequest { action: 'ask' | 'translate' | 'cite'; selection: ReadingSelection; requestId: string }
+export interface SelectionRequest {
+  action: 'ask' | 'translate' | 'cite';
+  selection: ReadingSelection;
+  requestId: string;
+  /** User-chosen local turn. Never part of the quoted PDF text. */
+  draftText?: string;
+}
 export async function loopMessage<T>(message: object): Promise<T> {
   const response = await chrome.runtime.sendMessage(message);
   if (!response || typeof response !== 'object') throw new Error('阅读器未能响应，请重试或重新打开插件。');

@@ -19,7 +19,7 @@ beforeEach(async()=>{
   vi.resetModules(); entries={}; nextTab=10; createHook=undefined; tabs.clear(); tabs.set(1,{id:1,url:'https://x/article'});
   vi.stubGlobal('chrome',{
     sidePanel:{setPanelBehavior:async()=>{},open:async()=>{}},
-    runtime:{id:'test',getURL:(path:string)=>base+path,onInstalled:{addListener:()=>{}},onMessage:{addListener:(fn:any)=>{listener=fn;}},sendMessage:vi.fn(async()=>{})},
+    runtime:{id:'test',getURL:(path:string)=>base+path,onInstalled:{addListener:()=>{}},onMessage:{addListener:(fn:any)=>{listener=fn;}},sendMessage:vi.fn(async()=>({ok:true}))},
     contextMenus:{create:()=>{},onClicked:{addListener:()=>{}}},
     tabs:{onRemoved:{addListener:(fn:any)=>{removed=fn;}},onUpdated:{addListener:(fn:any)=>{updated=fn;}},
       get:async(id:number)=>{if(!tabs.has(id))throw Error('closed');return tabs.get(id);},
@@ -35,6 +35,20 @@ beforeEach(async()=>{
 });
 const open=()=>send({type:'open-reader',workspaceTabId:1,sourceTabId:1,documentId:'doc',sourceUrl:'https://x/p.pdf',sourceTabUrl:'https://x/article'});
 describe('reading-loop service-worker boundaries',()=>{
+  it('consumes cold jumps once and never replays a live jump on reload',async()=>{
+    const request={type:'open-reader',workspaceTabId:1,sourceTabId:1,documentId:'doc',anchor:{pageNumber:1,verification:'page-only'}};
+    const s=await send(request);
+    const sender={id:'test',url:base+'reader.html?session='+s.sessionId,tab:{id:s.readerTabId}};
+    const ready=()=>send({type:'reader-ready',sessionId:s.sessionId},sender);
+    expect((await ready()).anchor.pageNumber).toBe(1);
+    expect((await ready()).anchor).toBeUndefined();
+    const next={...request,workspaceTabId:s.workspaceTabId,anchor:{pageNumber:2,verification:'model-hint'}};
+    expect((await send(next)).sessionId).toBe(s.sessionId);
+    expect((await ready()).anchor).toBeUndefined();
+    vi.mocked(chrome.runtime.sendMessage).mockRejectedValueOnce(new Error('No listener'));
+    expect((await send(next)).error).toContain('刷新阅读器');
+    expect((await ready()).anchor).toBeUndefined();
+  });
   it('queues Reader ready arriving before attach completes',async()=>{
     let ready:Promise<any>|undefined;
     createHook=tab=>{ready=send({type:'reader-ready',sessionId:new URL(tab.url).searchParams.get('session')},{id:'test',url:tab.url,tab:{id:tab.id}});};

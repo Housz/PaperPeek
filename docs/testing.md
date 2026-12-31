@@ -1,4 +1,13 @@
-# Test plan — v0.1.6
+# Test plan — v0.1.7
+
+## Reading workflow regression commands
+
+After `npm run build`, run both scripts with a Playwright Chrome for Testing installation. Set `CHROMIUM_PATH` for an alternate extension-capable executable. Each creates a disposable profile. Neither needs a model key.
+
+- `npm run test:browser` exercises the built service worker and a panel page in a tab. It measures all 12 physical pages, the visible footer on every sheet, two column targets, zoom, rotation, draft transfer, contextual translation, narrow controls, cross-page fallback and a browser restart. It uses intercepted synthetic provider responses.
+- `npm run test:browser:native` uses the Chrome SIDE_PANEL container, native PDF content type, real mouse dragging, close/reopen, simulated HTTP 403 and different/matching local files. The panel fixture uses a test fetch override because the native container is outside Playwright page routing. Network name resolution is disabled in both profiles. The native script requires a Chrome version with `sidePanel.close`.
+
+Manual follow-up for #14 should observe 3–5 readers locating a claim, translating a difficult passage and returning to their previous position. Record interruptions, incorrect targets and misunderstandings of request scope without collecting paper text or keys. Include macOS shortcuts, assistive technology, protected publishers and another PDF viewer extension in manual acceptance.
 
 **Test strategy:** deterministic unit tests in CI + real Chrome/PDF/provider manual smoke. Do not infer successful production behavior from mocked tests.
 
@@ -8,9 +17,22 @@
 - provider endpoint, authorization header shape and response parsing, via fake fetch (no real keys)
 - digest JSON parsing, exact PDF page quote match and rejection of fabricated references
 - Markdown structure, source, verified page and portable filename
-- prompt context contains page markers; truncated PDF warning
+- whole-paper prompts contain the last page, preserve page order and reject previously truncated workspaces
 
 CI runs TypeScript check, unit tests and bundle build; publishes `dist` artifact.
+
+## OpenAI reasoning effort (v0.1.7)
+
+- Load an existing profile with no effort. Select GPT-6.3 Astra and check that the default request omits `reasoning_effort`. Select extra high, test the draft, save and reopen the panel. Verify the top label and the next request use the saved selection.
+- Refresh the list during manual entry. Confirm the custom model and effort survive. Switch to o3-mini and check that extra high disappears. Switch to GPT-4.1 mini, Gemini or DeepSeek and check that the control and request parameter disappear.
+- Test the default again after an explicit selection. Verify the field is absent from the JSON body. Check both Side Panel and Reader requests with mocked credentials.
+
+## PDF size and full text regression (#18, v0.1.7)
+
+- Run `npm test -- tests/document.test.ts tests/prompts.test.ts tests/provider.test.ts tests/reader-flows.test.ts tests/reader-ui.test.ts`. Check declared and actual download sizes, missing or inaccurate Content-Length, local files, full page extraction, provider errors and Reader handoff.
+- In an isolated Chrome profile with a mocked provider, select a 500 MiB text PDF with large images and over 125,000 characters. Verify every numbered line and page marker in a single request for each overview and whole-paper question. Open Reader, navigate to the final page and check that opening the file added no requests.
+- Simulate context overflow for both actions. Check the model-switch hint, retained paper, draft and citations, and absence of automatic retries. Change models in Settings and retry manually. Check that the new request contains the same paper and a single copy of the question. A generic 400, request-size 413 or quota 429 should have a separate message.
+- Repeat with 524,288,001 bytes in both file pickers. Check that the 500 MiB error appears before parsing, no model request is made and an already open Reader keeps its document. Keep large fixtures out of Git.
 
 ## UI acceptance (v0.1.6)
 
@@ -139,6 +161,9 @@ Review the approved Issue #11 artwork visually in a real Chrome profile; binary 
 | TEX08 | Side Panel chat + Overview + Paper Card | Same formula renderer; raw Markdown export unchanged |
 | TEX09 | Reader local Ask and Translate | Same formula renderer as Side Panel |
 | TEX10 | Production build and Release ZIP | KaTeX CSS and WOFF2 fonts included locally, no CDN dependency |
+| TEX11 | Spaced dollar expressions, adjacent equations, doubled escapes and display math before punctuation | Each formula renders once, with surrounding text preserved |
+| TEX12 | Norms, absolute values and conditional probabilities inside tables | Correct cell count, intact math operators and neighboring text |
+| TEX13 | Delimited equations inside LaTeX fences, matrices with row spacing, invalid openers | No duplicate delimiters, row breaks survive, later equations still render |
 
 Unsupported custom macros/package extensions are documented as a limitation. PDF.js source pages remain unchanged and are not re-typeset. CI uses dummy keys and mocked providers; real desktop Chrome remains a separate manual acceptance step.
 

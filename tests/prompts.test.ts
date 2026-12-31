@@ -9,19 +9,24 @@ const paper: Paper = {
   id: "1", title: "Study", sourceUrl: "https://arxiv.org/pdf/test",
   totalPages: 2, pages: [
     { page: 1, text: "Method A" }, { page: 2, text: "Result B" }
-  ], truncated: true
+  ], truncated: false
 };
 describe("versioned scientific reading prompts", () => {
-  it("demands Chinese-English first mention, scientific evidence and honest truncation", () => {
+  it("demands Chinese-English first mention and scientific evidence", () => {
     const text = overviewPrompt(paper);
     expect(text).toContain("中文术语（Original English Term）");
     expect(text).toContain("[PDF page 2]");
-    expect(text).toContain("truncated");
+    expect(text).not.toContain("truncated");
     expect(text).toContain("作者主张");
     expect(text).toContain("quote");
   });
+  it("refuses to submit a previously truncated workspace as a complete paper", () => {
+    const partial = { ...paper, truncated: true };
+    expect(() => overviewPrompt(partial)).toThrow(/重新打开 PDF/);
+    expect(() => askPrompt(partial, "为什么?", [])).toThrow(/重新打开 PDF/);
+  });
   it("requires consistent renderable LaTeX delimiters across reading tasks", () => {
-    expect(PROMPT_LIBRARY_VERSION).toBe("1.1.0");
+    expect(PROMPT_LIBRARY_VERSION).toBe("1.2.0");
     const dollar = String.fromCharCode(36);
     expect(MATH_FORMAT_GUIDANCE).toContain(dollar + "..." + dollar);
     expect(MATH_FORMAT_GUIDANCE).toContain(dollar + dollar + "..." + dollar + dollar);

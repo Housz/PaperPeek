@@ -4,8 +4,20 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { Paper, PaperPage } from "../types";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
-export const MAX_PDF_BYTES = 25 * 1024 * 1024;
-export const MAX_TEXT_CHARS = 125_000;
+const MAX_PDF_MIB = 500;
+export const MAX_PDF_BYTES = MAX_PDF_MIB * 1024 * 1024;
+
+export function assertPdfSize(size: number, unreadBody?: ReadableStream | null): void {
+  if (size > MAX_PDF_BYTES) {
+    void unreadBody?.cancel().catch(() => undefined);
+    throw new Error(`PDF 文件过大，最多支持 ${MAX_PDF_MIB} MiB。`);
+  }
+}
+
+export async function readPdfFile(file: File): Promise<ArrayBuffer> {
+  assertPdfSize(file.size);
+  return file.arrayBuffer();
+}
 
 export function normalizeExtractedText(parts: { str?: string; hasEOL?: boolean }[]): string {
   return parts.map((part) => (part.str || "") + (part.hasEOL ? "\n" : " ")).join("")
@@ -21,11 +33,11 @@ export async function fetchPdf(url: string): Promise<ArrayBuffer> {
   }
   if (!response.ok) throw new Error("PDF 获取失败（HTTP " + response.status + "）。可以尝试手动选择已下载的文件。");
   const declared = Number(response.headers.get("content-length") || 0);
-  if (declared > MAX_PDF_BYTES) throw new Error("PDF exceeds 25 MB limit.");
+  assertPdfSize(declared, response.body);
   const reader = response.body?.getReader();
   if (!reader) {
     const data = await response.arrayBuffer();
-    if (data.byteLength > MAX_PDF_BYTES) throw new Error("PDF exceeds 25 MB limit.");
+    assertPdfSize(data.byteLength);
     return data;
   }
   const chunks: Uint8Array[] = [];
@@ -35,7 +47,7 @@ export async function fetchPdf(url: string): Promise<ArrayBuffer> {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_PDF_BYTES) throw new Error("PDF exceeds 25 MB limit.");
+      assertPdfSize(size);
       chunks.push(value);
     }
   } catch (error) {
@@ -51,7 +63,7 @@ export async function fetchPdf(url: string): Promise<ArrayBuffer> {
 }
 
 export async function parsePdf(bytes: ArrayBuffer, sourceUrl: string | null): Promise<Paper> {
-  if (bytes.byteLength > MAX_PDF_BYTES) throw new Error("PDF exceeds 25 MB limit.");
+  assertPdfSize(bytes.byteLength);
   const header = new TextDecoder("ascii").decode(bytes.slice(0, 1024));
   if (!header.includes("%PDF-")) throw new Error("此地址返回的不是 PDF 文件。请尝试重新检测或手动打开 PDF。");
   const documentId = await fingerprintPdf(bytes);
@@ -67,20 +79,13 @@ export async function parsePdf(bytes: ArrayBuffer, sourceUrl: string | null): Pr
       if (typeof info.Author === "string") authors = info.Author.trim() || undefined;
     } catch { /* Metadata is optional. */ }
     const pages: PaperPage[] = [];
-    let size = 0;
-    let truncated = false;
     for (let number = 1; number <= pdf.numPages; number++) {
-      if (size >= MAX_TEXT_CHARS) { truncated = true; break; }
       const page = await pdf.getPage(number);
       const content = await page.getTextContent();
       const parts = content.items.filter(
         (item): item is typeof item & { str: string } => "str" in item
       ).map(item => ({ str: item.str, hasEOL: "hasEOL" in item ? item.hasEOL : false }));
-      const text = normalizeExtractedText(parts);
-      const left = MAX_TEXT_CHARS - size;
-      pages.push({ page: number, text: text.slice(0, left) });
-      size += Math.min(left, text.length);
-      if (text.length > left) truncated = true;
+      pages.push({ page: number, text: normalizeExtractedText(parts) });
       page.cleanup();
     }
     const fallbackTitle = sourceUrl?.split("/").pop()?.split("?")[0] || "Untitled paper";
@@ -92,7 +97,7 @@ export async function parsePdf(bytes: ArrayBuffer, sourceUrl: string | null): Pr
       sourceUrl,
       pages,
       totalPages: pdf.numPages,
-      truncated
+      truncated: false
     };
     if (!pages.some(page => page.text.length > 50))
       throw new Error("No selectable text found. 扫描版 PDF 暂不支持（需要 OCR）。");

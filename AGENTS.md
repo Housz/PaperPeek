@@ -100,6 +100,8 @@ Read ADR `docs/decisions/0003-local-reading-discussions.md`. Reader now has inde
 
 Same-tab Reader navigation is supported alongside default new-tab opening. Both the source and Reader URL are valid views of that same-tab session. Use `sessionMatchesTab`, not a one-sided Reader URL check. Native PDF remains optional and is not intercepted. Build and test locally; no Actions, main merge, tag or release is authorized. See the final verification record for actual browser limits.
 
+Reader follow-up for #8 / #9 / #14 / #15: contextual translation is opt-in only, capped at 1,200 neighboring characters per side. Keep the extra text out of saved annotations. A chosen local turn goes into the editable main draft separately from its source quote. Run `npm run test:browser` and `npm run test:browser:native` after building to check the tab-based harness and real Chrome Side Panel container independently.
+
 ## v0.1.6 Issue #16 invariant
 
 - All AI Markdown surfaces (Side Panel chat, structured Overview, Paper Card preview, Reader local Ask/Translate) use the shared KaTeX-enabled `renderMarkdownInto()`. Do not add a one-off renderer.

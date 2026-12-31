@@ -1,14 +1,15 @@
 {
   "name": "paperpeek",
   "private": true,
-  "version": "0.1.6",
+  "version": "0.1.7",
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
     "test": "vitest run",
     "build": "vite build",
     "dev": "vite build --watch",
-    "test:browser": "node scripts/browser-smoke.mjs"
+    "test:browser": "node scripts/browser-smoke.mjs",
+    "test:browser:native": "node scripts/browser-native.mjs"
   },
   "dependencies": {
     "markdown-it": "15.0.3",

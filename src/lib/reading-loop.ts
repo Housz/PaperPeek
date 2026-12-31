@@ -129,10 +129,13 @@ export function detachSessionTab(tabId: number): Promise<{ session?: ReadingSess
   });
 }
 export function validateSelection(selection: ReadingSelection, session: ReadingSession, totalPages: number): string | null {
-  if (selection.sessionId !== session.sessionId || selection.documentId !== session.documentId ||
+  if (!selection?.anchor || selection.sessionId !== session.sessionId || selection.documentId !== session.documentId ||
       selection.anchor.sessionId !== session.sessionId || selection.anchor.documentId !== session.documentId)
     return "选区不属于当前论文。";
-  if (!selection.text.trim()) return "请选择有效正文文字。";
+  if (typeof selection.text !== 'string' || !selection.text.trim()) return "请选择有效正文文字。";
+  if (selection.anchor.pageNumber !== selection.pageStart ||
+      (selection.anchor.exactQuote !== undefined && (selection.anchor.exactQuote !== selection.text || selection.pageStart !== selection.pageEnd)))
+    return "选区与原文定位不一致。";
   if (selection.text.length > MAX_SELECTION_CHARS) return `选区超过 ${MAX_SELECTION_CHARS} 字符，请缩小范围。`;
   if (!Number.isSafeInteger(selection.pageStart) || !Number.isSafeInteger(selection.pageEnd) ||
       selection.pageStart < 1 || selection.pageEnd < selection.pageStart || selection.pageEnd > totalPages)

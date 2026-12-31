@@ -3,7 +3,7 @@ import { fingerprintPdf, resolveAnchor, type AnchorPage, type PdfAnchor } from "
 const anchor: PdfAnchor = { sessionId: "s", documentId: "d", pageNumber: 2, exactQuote: "exact evidence", verification: "quote-verified" };
 function page(text = "An exact evidence quote."): AnchorPage {
   return { sessionId: "s", documentId: "d", totalPages: 3, pageNumber: 2, text,
-    segments: [...text].map((_, i) => ({ start: i, end: i + 1, rect: [i / 100, .2, .01, .03] })) };
+    segments: Array.from({length:text.length}, (_, i) => ({ start: i, end: i + 1, rect: [i / 100, .2, .01, .03] })) };
 }
 describe("trustworthy anchors", () => {
   it("maps literal verified text with complete normalized geometry", () => {
@@ -30,8 +30,13 @@ describe("trustworthy anchors", () => {
     expect(resolveAnchor(anchor, repeated).level).toBe("B");
     expect(resolveAnchor({ ...anchor, prefix: "B", suffix: "Y." }, repeated).level).toBe("A");
     expect(resolveAnchor({ ...anchor, prefix: "C" }, repeated).level).toBe("B");
+    const wrapped = page("A exact\nevidence X. B exact evidence Y.");
+    expect(resolveAnchor(anchor, wrapped).level).toBe("B");
+    expect(resolveAnchor({ ...anchor, suffix: "X." }, wrapped).textOffsets).toEqual([2,16]);
   });
   it("maps whitespace, line-end hyphenation and ligature normalization", () => {
+    const unicode = "📈 exact\n evidence";
+    expect(resolveAnchor(anchor, page(unicode)).textOffsets).toEqual([3, unicode.length]);
     expect(resolveAnchor({ ...anchor, exactQuote: "efficient computation" }, page("efﬁcient com-\nputation")).level).toBe("A");
     expect(resolveAnchor({ ...anchor, exactQuote: "exact evidence" }, page("exact\n  evidence")).level).toBe("A");
   });

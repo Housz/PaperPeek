@@ -2,6 +2,20 @@
 
 All notable changes are recorded here. Versions follow semantic versioning for MVP milestones.
 
+## [Unreleased]
+
+## [0.1.7] - 2026-12-31
+
+- [#8](https://github.com/Housz/PaperPeek/issues/8) and [#14](https://github.com/Housz/PaperPeek/issues/14) fix stale jumps after Reader reload, misleading highlights, Unicode quote offsets and a race when opening the shared reading workspace.
+- [#9](https://github.com/Housz/PaperPeek/issues/9) adds optional nearby text to Reader translation, either on the first request in Reading Settings or once via 结合邻文重译. Prompt library 1.2.0.
+- [#15](https://github.com/Housz/PaperPeek/issues/15) keeps selection controls on screen and lets the reader append a chosen local turn and its PDF citation to the main draft.
+
+- Fix LaTeX in the Side Panel and Reader when delimiters have extra spaces or escaping, display equations share a line with text or citations, and table cells contain norms or absolute values. Preserve the original Markdown for export.
+- Choose reasoning effort in Settings for supported OpenAI models. The default leaves the request unchanged. The header shows an explicit choice after saving.
+- [#18](https://github.com/Housz/PaperPeek/issues/18) raises the PDF file limit from 25 to 500 MiB for downloads, local selection and Reader. Overview and each whole-paper question now send all extractable pages in one request, removing the 125,000-character cutoff (prompt library 1.1.1).
+- When the provider reports a context overflow, the Side Panel suggests switching models and keeps the paper and question available for manual retry.
+- The Side Panel shares a temporary file URL with the registered Reader so a large local PDF can open without a Base64 copy in extension messages.
+
 ## [0.1.6] - 2026-12-17
 
 ### Added

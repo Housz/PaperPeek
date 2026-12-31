@@ -1,5 +1,6 @@
 import MarkdownIt from "markdown-it";
 import { katex } from "@mdit/plugin-katex";
+import { installMathRules, protectTableMath } from "./markdown-math";
 import "katex/dist/katex.min.css";
 
 /**
@@ -15,12 +16,18 @@ const renderer = new MarkdownIt({
   breaks: true,
   typographer: false
 }).use(katex, {
-  // Support the common LLM/LaTeX forms: $...$, $$...$$, \(...\), \[...\].
-  // Dollar parsing follows word-boundary rules, so ordinary currency prose is
-  // not accidentally swallowed as a formula.
+  // installMathRules handles delimiters and preserves the plugin's KaTeX rendering.
   delimiters: "all",
-  mathFence: true,
-  allowInlineWithSpace: false,
+  // Display math can also occur inside a paragraph. Keep KaTeX's own
+  // display span without inserting a nested paragraph in that case.
+  transformer: (html, display) => display
+    ? html.replace(/^<p class='katex-block'>/, "").replace(/<\/p>\s*$/, "")
+    : html,
+  macros: {
+    "\\norm": "\\left\\lVert #1 \\right\\rVert", "\\abs": "\\left| #1 \\right|",
+    "\\mathbbm": "\\mathbb", "\\mathds": "\\mathbb",
+    "\\diag": "\\operatorname{diag}", "\\sgn": "\\operatorname{sgn}"
+  },
   throwOnError: false,
   trust: false,
   strict: "ignore",
@@ -29,6 +36,7 @@ const renderer = new MarkdownIt({
   output: "htmlAndMathml",
   logger: () => "ignore" as const
 });
+installMathRules(renderer);
 // Keep image parsing so its nested link cannot become a clickable tracking URL.
 // Render only escaped alternative text; never create an image or network request.
 renderer.renderer.rules.image = (tokens, index) =>
@@ -44,105 +52,9 @@ renderer.renderer.rules.link_open = (tokens, index, options, env, self) => {
 
 export const MAX_MARKDOWN_LENGTH = 120_000;
 
-/**
- * Treat explicit ```latex / ```tex fences as display math. Keep ordinary
- * code fences untouched and only inspect fence headers, never their content.
- * Users who need literal LaTeX source can use a ```text fence instead.
- */
-function normalizeMathFences(source: string): string {
-  const lines = source.split(/\r?\n/);
-  let activeFence: { marker: "`" | "~"; length: number } | null = null;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (activeFence) {
-      const marker = activeFence.marker === String.fromCharCode(96) ? String.fromCharCode(96) : "~";
-      const close = new RegExp("^\\s*" + marker + "{" + activeFence.length + ",}\\s*$");
-      if (close.test(line)) activeFence = null;
-      continue;
-    }
-    const opening = line.match(/^(\s*)([\x60~]{3,})([^\s\x60~]*)(.*)$/);
-    if (!opening) continue;
-    const [, indent, fence, language, rest] = opening;
-    activeFence = { marker: fence[0] as "`" | "~", length: fence.length };
-    if (/^(?:latex|tex)$/i.test(language)) {
-      lines[i] = indent + fence + "math" + rest;
-    }
-  }
-  return lines.join("\n");
-}
-
-const DISPLAY_ENVIRONMENTS = new Set([
-  "equation", "equation*", "align", "align*", "alignat", "alignat*",
-  "gather", "gather*", "multline", "multline*", "flalign", "flalign*",
-  "aligned", "gathered", "split", "cases", "matrix", "pmatrix",
-  "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "smallmatrix", "array"
-]);
-
-/**
- * Standalone LaTeX environments are valid display math in LaTeX but are not
- * themselves Markdown delimiters. Wrap recognized, balanced block environments
- * for KaTeX while leaving fenced code and already-delimited math untouched.
- */
-function wrapStandaloneMathEnvironments(source: string): string {
-  const lines = source.split(/\r?\n/);
-  const output: string[] = [];
-  let activeFence: { marker: string; length: number } | null = null;
-  const displayDelimiter = String.fromCharCode(36).repeat(2);
-  let displayEnd: string | null = null;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (activeFence) {
-      output.push(line);
-      const close = new RegExp("^\\s*" + activeFence.marker + "{" + activeFence.length + ",}\\s*$");
-      if (close.test(line)) activeFence = null;
-      continue;
-    }
-    const opening = line.match(/^(\s*)([\x60~]{3,})([^\s\x60~]*)(.*)$/);
-    if (opening) {
-      activeFence = { marker: opening[2][0], length: opening[2].length };
-      output.push(line);
-      continue;
-    }
-    const trimmed = line.trim();
-    if (displayEnd) {
-      output.push(line);
-      if (trimmed === displayEnd) displayEnd = null;
-      continue;
-    }
-    if (trimmed === displayDelimiter) {
-      displayEnd = displayDelimiter;
-      output.push(line);
-      continue;
-    }
-    if (trimmed === "\\[") {
-      displayEnd = "\\]";
-      output.push(line);
-      continue;
-    }
-    const begin = line.match(/^(\s*)\\begin\{([A-Za-z]+\*?)\}/);
-    if (!begin || !DISPLAY_ENVIRONMENTS.has(begin[2])) {
-      output.push(line);
-      continue;
-    }
-    const indent = begin[1];
-    const endToken = "\\end{" + begin[2] + "}";
-    let endIndex = i;
-    while (endIndex < lines.length && !lines[endIndex].includes(endToken)) endIndex++;
-    if (endIndex >= lines.length) {
-      output.push(line);
-      continue;
-    }
-    output.push(indent + displayDelimiter);
-    for (let j = i; j <= endIndex; j++) output.push(lines[j]);
-    output.push(indent + displayDelimiter);
-    i = endIndex;
-  }
-  return output.join("\n");
-}
-
 export function markdownToSafeHtml(source: string): string {
   const bounded = source.slice(0, MAX_MARKDOWN_LENGTH);
-  return renderer.render(wrapStandaloneMathEnvironments(normalizeMathFences(bounded)));
+  return renderer.render(protectTableMath(bounded));
 }
 
 /** Insert parser-produced markup, never model/PDF-authored HTML. */

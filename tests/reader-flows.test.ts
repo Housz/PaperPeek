@@ -8,7 +8,9 @@ const mock = vi.hoisted(() => ({
   generate: vi.fn(),
   parse: vi.fn()
 }));
-vi.mock("../src/lib/document", () => ({
+vi.mock("pdfjs-dist", () => ({ GlobalWorkerOptions: {} }));
+vi.mock("../src/lib/document", async importOriginal => ({
+  ...await importOriginal<object>(),
   fetchPdf: vi.fn(async () => new ArrayBuffer(64)),
   parsePdf: (...args: unknown[]) => mock.parse(...args)
 }));
@@ -141,9 +143,9 @@ async function openLoop(): Promise<void> {
   await vi.waitFor(() => expect(storage['paperpeek.readingSession.v1.session-101']).toBeDefined());
   await new Promise(resolve => setTimeout(resolve, 30));
 }
-function selectionRequest(action: 'ask' | 'translate' | 'cite', id = 'selection-1', text = 'Results improved accuracy on three datasets.', context: {prefix?: string; suffix?: string} = {}): void {
+function selectionRequest(action: 'ask' | 'translate' | 'cite', id = 'selection-1', text = 'Results improved accuracy on three datasets.', context: {prefix?: string; suffix?: string} = {}, draftText?:string): void {
   const sessionId = 'session-101', documentId = 'sha256:paper-a';
-  const request = { action, requestId: id, selection: { sessionId, documentId,
+  const request = { action, requestId: id, draftText, selection: { sessionId, documentId,
     text, pageStart: 2, pageEnd: 2, at: Date.now(),
     position: {pageNumber:2,scrollTop:435,scrollLeft:12,scale:1.8,rotation:90},
     anchor: { sessionId, documentId, pageNumber: 2, exactQuote: text, verification: 'quote-verified', ...context } } };
@@ -170,6 +172,72 @@ beforeEach(() => {
 });
 
 describe("reader journeys (actual Side Panel DOM with mocked Chrome/API)", () => {
+  it("explains context overflow and retries with the same paper and a single copy of the question", async () => {
+    const { generateText } = await vi.importActual<typeof import("../src/lib/provider")>("../src/lib/provider");
+    const overflow = () => mock.generate.mockImplementationOnce(request => generateText(request, async () =>
+      new Response(JSON.stringify({ error: {
+        message: "This model's maximum context length is 65536 tokens. PRIVATE"
+      } }), { status: 400 })));
+    await mountSidePanel();
+    await vi.waitFor(() => expect(byId("paperTitle").textContent).toContain("2601.00001"));
+    overflow();
+    click("analyzeBtn");
+    await vi.waitFor(() => expect(byId("status").textContent).toMatch(/上下文.*切换/));
+    expect(byId("status").textContent).not.toContain("PRIVATE");
+    expect(byId("status").classList.contains("status-error")).toBe(true);
+    expect(mock.generate).toHaveBeenCalledOnce();
+    click("analyzeBtn");
+    await analyzed();
+    expect(mock.parse).toHaveBeenCalledOnce();
+    expect(mock.generate.mock.calls[1][0].prompt).toBe(mock.generate.mock.calls[0][0].prompt);
+
+    click("tab-ask");
+    const input = byId<HTMLTextAreaElement>("askInput");
+    const question = "What is on the last page?";
+    input.value = question;
+    const send = () => byId("askForm").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    overflow();
+    send();
+    await vi.waitFor(() => expect(byId("status").textContent).toMatch(/上下文.*保留/));
+    expect(input.value).toBe(question);
+    expect(mock.generate).toHaveBeenCalledTimes(3);
+    send();
+    await vi.waitFor(() => expect(document.querySelector(".message.assistant")).not.toBeNull());
+    expect(mock.generate).toHaveBeenCalledTimes(4);
+    expect(mock.generate.mock.calls[3][0].prompt).toBe(mock.generate.mock.calls[2][0].prompt);
+    expect(document.querySelectorAll(".message.user")).toHaveLength(1);
+  });
+
+  it("only shares the local PDF reference with its registered Reader", async () => {
+    await mountSidePanel();
+    await vi.waitFor(() => expect(byId("paperTitle").textContent).toContain("2601.00001"));
+    const input = byId<HTMLInputElement>("fileInput");
+    const file = new File(["%PDF-fixture"], "sample.pdf");
+    const url = "blob:chrome-extension://test-extension-id/temporary";
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue(url);
+    try {
+      Object.defineProperty(input, "files", { value: [file] });
+      input.dispatchEvent(new Event("change"));
+      await analyzed();
+      expect(createUrl).toHaveBeenCalledWith(file);
+      click("openReaderBtn");
+      const sessionId = "session-101";
+      await vi.waitFor(() => expect(storage["paperpeek.readingSession.v1." + sessionId]).toBeDefined());
+      const listener = vi.mocked(chrome.runtime.onMessage.addListener).mock.calls[0][0];
+      const request = (id: number) => new Promise(resolve => {
+        listener({ type: "reader-bytes", sessionId, documentId: "sha256:paper-a" }, {
+          id: chrome.runtime.id, url: chrome.runtime.getURL("reader.html?session=" + sessionId),
+          tab: { id } as chrome.tabs.Tab
+        }, resolve);
+      });
+      expect(await request(999)).toEqual({});
+      expect(await request(1101)).toEqual({ objectUrl: url });
+      expect(JSON.stringify(storage)).not.toContain(url);
+    } finally {
+      createUrl.mockRestore();
+    }
+  });
+
   it("analyze A → ask → switch to B → return to A → reopen panel", async () => {
     await mountSidePanel();
     await vi.waitFor(() => expect(byId("paperTitle").textContent).toContain("2601.00001"));
@@ -291,6 +359,68 @@ describe("reader journeys (actual Side Panel DOM with mocked Chrome/API)", () =>
     setTab(102, "https://arxiv.org/pdf/2601.00002");
     await vi.waitFor(() => expect(byId("paperTitle").textContent).toContain("2601.00002"));
     expect(document.querySelector(".message.assistant")).toBeNull();
+  });
+
+  it("chooses effort by model, preserves it on refresh and uses it for new requests after save", async () => {
+    await mountSidePanel();
+    await vi.waitFor(() => expect(byId("modelStatus").textContent).toBe("deepseek-flash"));
+    click("settingsToggle");
+    const select = (id: string, value: string) => {
+      const el = byId<HTMLSelectElement>(id);
+      el.value = value;
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const effort = byId<HTMLSelectElement>("reasoningEffort");
+    expect(effort.hidden).toBe(true);
+    const storageApi = await import("../src/lib/storage");
+    const providerApi = await import("../src/lib/provider");
+    vi.mocked(storageApi.loadCredentials).mockResolvedValueOnce({
+      provider: "openai", model: "gpt-6.3-astra", apiKey: "openai-test", rememberKey: false
+    });
+    vi.mocked(providerApi.listModels).mockResolvedValueOnce([
+      { id: "o3-mini", label: "o3-mini" }, { id: "gpt-4.1-mini", label: "gpt-4.1-mini" }
+    ]);
+    select("providerInput", "openai");
+    await vi.waitFor(() => expect(effort.hidden).toBe(false));
+    expect([...effort.options].map(o => o.value)).toEqual(["", "low", "medium", "high", "xhigh"]);
+    expect(effort.value).toBe("");
+    select("reasoningEffort", "xhigh");
+    select("modelSelect", "o3-mini");
+    expect([...effort.options].map(o => o.value)).toEqual(["", "low", "medium", "high"]);
+    expect(effort.value).toBe("");
+    select("reasoningEffort", "high");
+    select("modelSelect", "gpt-4.1-mini");
+    expect(effort.hidden && effort.disabled).toBe(true);
+    select("modelSelect", "__custom__");
+    const custom = byId<HTMLInputElement>("modelInput");
+    custom.value = "gpt-6-luna";
+    custom.dispatchEvent(new Event("input"));
+    expect(effort.hidden).toBe(false);
+    expect(effort.value).toBe("");
+    select("reasoningEffort", "high");
+    click("refreshModelsBtn");
+    await vi.waitFor(() => expect(byId<HTMLButtonElement>("refreshModelsBtn").disabled).toBe(false));
+    expect(custom.hidden).toBe(false);
+    expect(effort.value).toBe("high");
+    expect(mock.generate).not.toHaveBeenCalled();
+    click("testBtn");
+    await vi.waitFor(() => expect(byId("status").textContent).toContain("模型生成测试通过"));
+    expect(byId("modelStatus").textContent).toBe("deepseek-flash");
+    byId("settingsForm").dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(byId("modelStatus").textContent).toBe("gpt-6-luna · 高"));
+    expect(storageApi.saveCredentials).toHaveBeenCalledWith(expect.objectContaining({
+      provider: "openai", model: "gpt-6-luna", reasoningEffort: "high"
+    }));
+    click("analyzeBtn");
+    await analyzed();
+    click("tab-ask");
+    byId<HTMLTextAreaElement>("askInput").value = "Explain this study";
+    byId("askForm").dispatchEvent(new Event("submit", { cancelable: true }));
+    await vi.waitFor(() => expect(document.querySelector(".message.assistant")).not.toBeNull());
+    expect(mock.generate).toHaveBeenCalledTimes(3);
+    for (const [req] of mock.generate.mock.calls) {
+      expect(req).toMatchObject({ provider: "openai", model: "gpt-6-luna", reasoningEffort: "high" });
+    }
   });
 
   it("shows the exact saved model ID in the shared top-header status", async () => {
@@ -425,6 +555,26 @@ describe("reader journeys (actual Side Panel DOM with mocked Chrome/API)", () =>
     await vi.waitFor(()=>expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({type:'open-reader',position:{pageNumber:2,scrollTop:435,scrollLeft:12,scale:1.8,rotation:90},anchor:undefined})));
   });
 
+  it('appends only the chosen turn and deduplicates its source without sending or truncating the draft',async()=>{
+    await openLoop();
+    const calls=mock.generate.mock.calls.length,input=byId<HTMLTextAreaElement>('askInput');
+    input.value='Initial question';
+    selectionRequest('cite','one','Original PDF text',{},'Q1\nAI1');
+    await vi.waitFor(()=>expect(input.value).toBe('Initial question\n\nQ1\nAI1'));
+    selectionRequest('cite','two','Original PDF text',{},'Q2\nAI2');
+    await vi.waitFor(()=>expect(input.value).toBe('Initial question\n\nQ1\nAI1\n\nQ2\nAI2'));
+    expect(byId('selectionDraft').querySelectorAll('blockquote')).toHaveLength(1);
+    expect(byId('selectionDraft').querySelector('blockquote')?.textContent).toBe('Original PDF text');
+    input.value='x'.repeat(2999);
+    selectionRequest('cite','three','Original PDF text',{},'Q3\nAI3');
+    await vi.waitFor(()=>expect(byId('pendingSelection').hidden).toBe(false));
+    expect(input.value).toHaveLength(2999);
+    input.value='short';
+    byId('pendingSelection').querySelector('button')!.click();
+    await vi.waitFor(()=>expect(input.value).toBe('short\n\nQ3\nAI3'));
+    expect(mock.generate).toHaveBeenCalledTimes(calls);
+  });
+
   it('appends multiple citations without sending, retains them in sent messages and after panel reopen', async () => {
     await openLoop(); const calls = mock.generate.mock.calls.length;
     byId<HTMLTextAreaElement>('askInput').value = 'Compare the two passages';
@@ -531,12 +681,14 @@ describe("reader journeys (actual Side Panel DOM with mocked Chrome/API)", () =>
   it('persists Reader preferences separately from provider credentials and uses the saved opening mode', async () => {
     await openLoop();
     byId<HTMLSelectElement>('readerTrigger').value = 'alt';
+    byId<HTMLInputElement>('readerTranslationContext').checked = true;
     byId<HTMLSelectElement>('readerOpenMode').value = 'current-tab';
     byId<HTMLFormElement>('readerSettingsForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(byId('status').textContent).toBe('阅读设置已保存。'));
     expect(storage['local:paperpeek.readerSettings.v1']).toMatchObject({trigger: 'alt', openMode: 'current-tab'});
     await mountSidePanel();
     await vi.waitFor(() => expect(byId<HTMLSelectElement>('readerTrigger').value).toBe('alt'));
+    expect(byId<HTMLInputElement>('readerTranslationContext').checked).toBe(true);
     await vi.waitFor(() => expect(byId('paperTitle').textContent).toBe('Paper A'));
     click('openReaderBtn');
     await vi.waitFor(() => expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({type: 'open-reader', mode: 'current-tab'})));
@@ -584,7 +736,7 @@ describe("reader journeys (actual Side Panel DOM with mocked Chrome/API)", () =>
   it("renders LaTeX across overview, chat and Paper Card without changing Markdown export", async () => {
     const formulaDigest = JSON.stringify({
       tldr: String.raw`能量关系为 $E=mc^2$。`,
-      problem: String.raw`约束满足 \(g(x)\leq 0\)。`,
+      problem: String.raw`约束满足 \[g(x)\leq 0\]，其中 $ x_i $ 为未知量。`,
       approach: [String.raw`目标函数：
 
 $$
@@ -602,11 +754,11 @@ $$`],
         ? formulaDigest
         : String.raw`## 方法解释
 
-模型使用 $x_i$ 和 \(\alpha\)；目标为：
+模型使用 $ x_i $ 和 \(\alpha\)；目标为：
 
 $$
 \min_x \sum_{i=1}^{n} (Ax-b)_i^2
-$$
+$$，见 [PDF p.2]。
 
 - 保留原始变量
 - 不改变公式含义`);
@@ -615,7 +767,7 @@ $$
     click("analyzeBtn");
     await analyzed();
 
-    expect(byId("overviewContent").querySelectorAll(".katex").length).toBeGreaterThanOrEqual(4);
+    expect(byId("overviewContent").querySelectorAll(".katex")).toHaveLength(6);
     expect(byId("overviewContent").querySelector(".katex-display")).not.toBeNull();
     expect(byId("overviewContent").querySelector("annotation[encoding='application/x-tex']")?.textContent)
       .toContain("E=mc^2");
@@ -629,10 +781,12 @@ $$
       expect(document.querySelector(".message.assistant .katex-display")).not.toBeNull());
     expect(document.querySelector(".message.assistant h2")?.textContent).toBe("方法解释");
     expect(document.querySelectorAll(".message.assistant .katex").length).toBeGreaterThanOrEqual(3);
+    expect(document.querySelectorAll(".message.assistant .page-link")).toHaveLength(1);
 
     click("tab-card");
     const preview = byId("cardPreview");
-    expect(preview.querySelectorAll(".katex").length).toBeGreaterThanOrEqual(4);
+    expect(preview.querySelectorAll(".katex")).toHaveLength(6);
+    expect(byId<HTMLTextAreaElement>("cardText").value).toContain(String.raw`\[g(x)\leq 0\]，其中 $ x_i $`);
     expect(byId<HTMLTextAreaElement>("cardText").value).toContain("$E=mc^2$");
     expect(byId<HTMLTextAreaElement>("cardText").value).toContain(String.fromCharCode(36).repeat(2));
     expect(byId<HTMLTextAreaElement>("cardText").value).toContain(String.fromCharCode(92) + "min_x f(x)");

@@ -32,7 +32,8 @@ it('uses independent per-discussion keys so concurrent additions do not overwrit
 });
 it('normalizes preferences, preserves other settings and clamps sidebar width',async()=>{
  expect((await loadReaderSettings()).trigger).toBe('direct');await saveReaderSettings({trigger:'alt',navWidth:900});await saveReaderSettings({openMode:'current-tab'});
- expect(await loadReaderSettings()).toEqual({trigger:'alt',openMode:'current-tab',navOpen:false,navWidth:420});
+ expect(await loadReaderSettings()).toEqual({trigger:'alt',openMode:'current-tab',translationContext:false,navOpen:false,navWidth:420});
+ expect(normalizeReaderSettings({translationContext:'true'}).translationContext).toBe(false);
  expect(normalizeReaderSettings({trigger:'bad',navWidth:NaN}).navWidth).toBe(260);
 });
 it('rejects stale cross-window writes and deletion resurrection',async()=>{
